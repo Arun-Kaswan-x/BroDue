@@ -1,0 +1,1872 @@
+// Copyright (c) 2026 Arun Kaswan
+// SPDX-License-Identifier: Apache-2.0
+
+package com.akk.brodue.pages
+
+import android.content.Intent
+import android.net.Uri
+import com.akk.brodue.common.AutoFocusOnSheetSettle
+import com.akk.brodue.common.pushOnce
+import com.akk.brodue.common.AutoUnfocusOnPageChange
+import com.akk.brodue.common.EntryDateTimeRule
+import com.akk.brodue.common.BroDueSheet
+import com.akk.brodue.common.MobileNumberField
+import com.akk.brodue.common.PersonGraphDrawer
+import com.akk.brodue.common.PersonInfoDrawer
+import com.akk.brodue.common.showArchiveUndoToast
+import com.akk.brodue.common.showEntryDeletedUndoToast
+import com.akk.brodue.common.showRestoredToast
+import com.akk.brodue.common.ShareDownloadDrawer
+import com.akk.brodue.common.ShareOptionsContent
+import com.akk.brodue.common.ShareExport
+import com.akk.brodue.icons.ionicons.IonIcons
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import androidx.compose.ui.unit.sp
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.text.DecimalFormat
+import java.text.NumberFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import com.akk.brodue.common.CategoryIcon
+import com.akk.brodue.common.CategoryIcons
+import com.akk.brodue.common.TransactionSheetPage
+import com.akk.brodue.common.rememberKeyboardScripts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.akk.brodue.data.CategoryStore
+import com.akk.brodue.data.Transaction
+import com.akk.brodue.data.PersonStore
+import com.akk.brodue.data.TransactionStore
+import com.akk.brodue.model.Category
+import com.akk.brodue.model.Person
+import com.akk.brodue.model.key
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.list.mochiListSection
+import ui.feice.mochi.list.mochiReorderable
+import ui.feice.mochi.list.rows
+import ui.feice.mochi.list.rememberMochiReorderState
+import ui.feice.mochi.picker.MochiDate
+import ui.feice.mochi.picker.MochiDateField
+import ui.feice.mochi.picker.MochiTime
+import ui.feice.mochi.picker.MochiTimeField
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.anim.MochiSprings
+import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiAvatar
+import ui.feice.mochi.basic.MochiButtonGroup
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiBarGroup
+import ui.feice.mochi.basic.MochiBarGroupDropdownItem
+import ui.feice.mochi.basic.MochiBarGroupItem
+import ui.feice.mochi.basic.MochiAlign
+import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiDropdown
+import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogDefaults
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiContextMenu
+import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.basic.MochiOpenMode
+import ui.feice.mochi.basic.MochiPopoverButton
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiChipDefaults
+import ui.feice.mochi.basic.MochiChipGroup
+import ui.feice.mochi.basic.MochiHoldButton
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiBottomToolbar
+import ui.feice.mochi.basic.MochiSheet
+import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.MochiSheetHeader
+import ui.feice.mochi.basic.MochiSheetScaffold
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiToastHost
+import ui.feice.mochi.basic.rememberMochiToastState
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.MochiTextFieldDefaults
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.basic.rememberMochiSheetState
+import androidx.compose.animation.core.Animatable
+import ui.feice.mochi.anim.MochiMotionTokens
+import ui.feice.mochi.chart.MochiChartDefaults
+import ui.feice.mochi.chart.MochiBarArrangement
+import ui.feice.mochi.chart.MochiBarChart
+import ui.feice.mochi.chart.MochiChartPoint
+import ui.feice.mochi.chart.MochiSectorChart
+import ui.feice.mochi.chart.MochiChartSeries
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import ui.feice.mochi.effect.content.MochiBlurCrossfade
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiCounterText
+import ui.feice.mochi.effect.content.MochiBlurVisibility
+import ui.feice.mochi.effect.content.MochiMorphIcon
+import ui.feice.mochi.effect.elastic.mochiPressDeform
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.MochiGlassSurface
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.icons.rememberMochiIonicon
+import ui.feice.mochi.ios.LocalIosPalette
+import ui.feice.mochi.navigation.MochiBackButton
+import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
+import ui.feice.mochi.navigation.MochiNavHost
+import ui.feice.mochi.navigation.MochiNavigator
+import ui.feice.mochi.navigation.rememberMochiNavigator
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.emphasized
+import ui.feice.mochi.theme.LocalContentColor
+import ui.feice.mochi.theme.MochiGlassDefaults
+import ui.feice.mochi.theme.MochiTheme
+
+private const val TransactionRoute = "transaction"
+private const val CategoryRoute = "category"
+private const val AddCategoryRoute = "add-category"
+private const val EditCategoryRoute = "edit-category"
+
+internal val defaultCategories = listOf(
+    Category(name = "Online", icon = "icn-1"),
+    Category(name = "Recharge", icon = "icn-2"),
+    Category(name = "Cash", icon = "icn-3"),
+    Category(name = "Item", icon = "icn-4"),
+    Category(name = "Round off", icon = "icn-5"),
+)
+
+private val categoryWhitespace = Regex("\\s+")
+
+internal fun orderedCategories(
+    defaults: List<Category>,
+    custom: List<Category>,
+    order: List<String>,
+): List<Category> {
+    val base = defaults + custom
+    val orderedNames = order.map { it.lowercase() }
+    val ordered = orderedNames.mapNotNull { name -> base.firstOrNull { it.name.lowercase() == name } }
+    val rest = base.filter { it.name.lowercase() !in orderedNames }
+    return ordered + rest
+}
+
+internal fun timefilled(date: MochiDate, time: MochiTime): Long {
+    val calendar = Calendar.getInstance()
+    calendar.clear()
+    calendar.set(date.year, date.month - 1, date.day, time.hour, time.minute, time.second)
+    calendar.set(Calendar.MILLISECOND, 0)
+    return calendar.timeInMillis
+}
+
+internal fun sanitizeCategoryName(input: String): String =
+    input.replace(categoryWhitespace, " ").trimStart().take(15)
+
+@Composable
+fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: (Person) -> Unit = {}, undoToastState: ui.feice.mochi.basic.MochiToastState = rememberMochiToastState()) {
+    val sheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
+    val entrySheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
+    // Medium only: half-height drawer that hugs its content instead of going full height.
+    val infoSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
+    val graphSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
+    // Standalone options drawer used by the dropdown's Share/Download items.
+    val shareSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Medium))
+    val sheetNav = rememberMochiNavigator(TransactionRoute)
+    val entrySheetNav = rememberMochiNavigator(TransactionRoute)
+    var amount by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var sheetType by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<Category?>(null) }
+    var cleanDate by remember { mutableStateOf(MochiDate.today()) }
+    var cleanTime by remember { mutableStateOf(MochiTime.now()) }
+    var date by remember { mutableStateOf(cleanDate) }
+    var time by remember { mutableStateOf(cleanTime) }
+    // Set on save (entry-date-time rule): next open resets date/time to that exact moment.
+    var resetEntryOnOpen by remember { mutableStateOf(false) }
+    val keyboardScripts = rememberKeyboardScripts()
+    val canReset = amount.isNotBlank() || note.isNotBlank() || date != cleanDate || time != cleanTime
+    var entryAmount by remember { mutableStateOf("") }
+    var entryNote by remember { mutableStateOf("") }
+    var entrySheetType by remember { mutableStateOf("") }
+    var entryDate by remember { mutableStateOf(cleanDate) }
+    var entryTime by remember { mutableStateOf(cleanTime) }
+    var entryCategory by remember { mutableStateOf<Category?>(null) }
+    var entryEditing by remember { mutableStateOf(false) }
+    var editingTransaction by remember { mutableStateOf<Transaction?>(null) }
+    // Long-press Delete target for the confirm dialog.
+    var deleteConfirmTx by remember { mutableStateOf<Transaction?>(null) }
+    var sortExpanded by rememberSaveable { mutableStateOf(false) }
+    var infoExpanded by rememberSaveable { mutableStateOf(false) }
+    var shareDownloadMode by rememberSaveable { mutableStateOf(false) }
+    val shareToast = rememberMochiToastState()
+    var sortByRealTime by rememberSaveable { mutableStateOf(false) }
+    val entryCanReset = entryAmount.isNotBlank() || entryNote.isNotBlank() || entryDate != cleanDate || entryTime != cleanTime
+    LaunchedEffect(sheet.isVisible) {
+        if (sheet.isVisible && resetEntryOnOpen) {
+            // Entry-date-time rule: after a save, reopen at today + the exact open time.
+            val freshDate = EntryDateTimeRule.freshDate()
+            val freshTime = EntryDateTimeRule.freshTime()
+            date = freshDate
+            time = freshTime
+            cleanDate = freshDate
+            cleanTime = freshTime
+            resetEntryOnOpen = false
+        }
+    }
+    val context = LocalContext.current
+    val nav = MochiNavigator.current
+    var customCategories by remember { mutableStateOf(CategoryStore.load(context)) }
+    var categoryOrder by remember { mutableStateOf(CategoryStore.loadOrder(context)) }
+    var hiddenCategories by remember { mutableStateOf(CategoryStore.loadHidden(context)) }
+    var editingCategoryName by remember { mutableStateOf("") }
+    val allCategories = orderedCategories(defaultCategories, customCategories, categoryOrder)
+    val visibleCategories = allCategories.filterNot { it.name in hiddenCategories }
+    val personKey = person?.key ?: ""
+    var transactions by remember(personKey, context) { mutableStateOf(TransactionStore.load(context, personKey)) }
+    val netBalance = transactions.sumOf { tx ->
+        if (tx.type == "Receive") tx.amount else -tx.amount
+    }
+
+    // Rolling digits play only once the page has fully landed (no drawer open).
+    // While a drawer is open the displayed values stay at the last landed ones;
+    // when both drawers have closed they switch over and the counters roll.
+    var showLanded by remember { mutableStateOf(true) }
+    var landedNet by remember(personKey) { mutableStateOf(netBalance) }
+    var landedAmounts by remember(personKey) { mutableStateOf(transactions.associate { it.timereal to it.amount }) }
+    var landedTypes by remember(personKey) { mutableStateOf(transactions.associate { it.timereal to it.type }) }
+    var landedDates by remember(personKey) { mutableStateOf(transactions.associate { it.timereal to it.timefilled }) }
+    var pendingRoll by remember(personKey) { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    var pendingTypes by remember(personKey) { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    var pendingDates by remember(personKey) { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    var pendingOldTimereal by remember(personKey) { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    LaunchedEffect(sheet.isVisible, entrySheet.isVisible, shareSheet.isVisible, infoSheet.isVisible, graphSheet.isVisible) {
+        if (sheet.isVisible || entrySheet.isVisible || shareSheet.isVisible || infoSheet.isVisible || graphSheet.isVisible) {
+            showLanded = false
+        } else {
+            delay(300)
+            landedNet = netBalance
+            landedAmounts = transactions.associate { it.timereal to it.amount }
+            landedTypes = transactions.associate { it.timereal to it.type }
+            landedDates = transactions.associate { it.timereal to it.timefilled }
+            showLanded = true
+            // The landed snapshots above are now the source of truth, so reopening
+            // a drawer keeps the entry's new position. (pendingRoll is kept: the
+            // amount roll direction still reads it at this flip.)
+            pendingTypes = emptyMap()
+            pendingDates = emptyMap()
+            pendingOldTimereal = emptyMap()
+        }
+    }
+    val displayedNet = if (showLanded) netBalance else landedNet
+    // While not landed, ordering/grouping follow the displayed (pre-edit) values, so an
+    // edited entry only changes position at the landing flip, with its animations.
+    fun effectiveTimefilled(tx: Transaction): Long =
+        if (showLanded) tx.timefilled else landedDates[tx.timereal] ?: pendingDates[tx.timereal] ?: tx.timefilled
+    fun effectiveTimereal(tx: Transaction): Long =
+        if (showLanded) tx.timereal else pendingOldTimereal[tx.timereal] ?: tx.timereal
+    fun effectiveType(tx: Transaction): String =
+        if (showLanded) tx.type else landedTypes[tx.timereal] ?: pendingTypes[tx.timereal] ?: tx.type
+    fun effectiveAmount(tx: Transaction): Long =
+        if (showLanded) tx.amount else landedAmounts[tx.timereal] ?: pendingRoll[tx.timereal] ?: tx.amount
+    // Primary sort follows the selected mode; ties on timefilled fall back to timereal.
+    val sortedTransactions = transactions.sortedWith(
+        compareByDescending<Transaction> { if (sortByRealTime) effectiveTimereal(it) else effectiveTimefilled(it) }
+            .thenByDescending { effectiveTimereal(it) },
+    )
+    // Filled Time mode only: split the entries into separate tables wherever the running
+    // balance (in filled chronological order) returns to zero. Each group is its own card;
+    // groups and their entries are shown newest first, like the flat list.
+    val entryGroups: List<List<Transaction>> = if (sortByRealTime) {
+        listOf(sortedTransactions)
+    } else {
+        val chronological = transactions.sortedWith(
+            compareBy<Transaction> { effectiveTimefilled(it) }.thenBy { effectiveTimereal(it) },
+        )
+        val groups = mutableListOf<List<Transaction>>()
+        var running = 0L
+        var current = mutableListOf<Transaction>()
+        for (tx in chronological) {
+            current += tx
+            running += if (effectiveType(tx) == "Receive") effectiveAmount(tx) else -effectiveAmount(tx)
+            if (running == 0L) {
+                groups += current
+                current = mutableListOf()
+            }
+        }
+        if (current.isNotEmpty()) groups += current
+        groups.asReversed().map { it.asReversed() }
+    }
+    val currencySymbol = person?.currency ?: "₹"
+    val palette = LocalIosPalette.current
+    val receiveColor = palette.green
+    val sendColor = palette.red
+    val netBalanceColor = when {
+        displayedNet > 0 -> receiveColor
+        displayedNet < 0 -> sendColor
+        else -> MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    }
+    // Blend the net balance color smoothly while the digits roll to the new value.
+    val animatedNetBalanceColor by animateColorAsState(
+        targetValue = netBalanceColor,
+        animationSpec = MochiSprings.snappy(450),
+        label = "netBalanceColor",
+    )
+
+    fun saveSendReceive(onDone: () -> Unit) {
+        val updated = Transaction(
+            type = sheetType.ifBlank { "Send" },
+            amount = amountToLong(amount),
+            note = note.trim(),
+            timefilled = timefilled(date, time),
+            timereal = System.currentTimeMillis(),
+            category = selectedCategory?.name.orEmpty(),
+            categoryIcon = selectedCategory?.icon.orEmpty(),
+        )
+        transactions = transactions + updated
+        TransactionStore.save(context, personKey, transactions)
+        // Roll this new entry's amount up from zero once the page has fully landed.
+        pendingRoll = pendingRoll + (updated.timereal to 0L)
+        amount = ""
+        note = ""
+        sheetType = ""
+        selectedCategory = null
+        // Entry-date-time rule: next open starts fresh (today + exact open time).
+        resetEntryOnOpen = true
+        onDone()
+    }
+
+    // Opens the entry drawer for a transaction; long-press Edit goes straight to edit mode.
+    fun openEntry(tx: Transaction, editing: Boolean) {
+        val calendar = Calendar.getInstance()
+        calendar.timeInMillis = tx.timefilled
+        editingTransaction = tx
+        entrySheetType = tx.type
+        entryAmount = minorUnitsToAmount(tx.amount)
+        entryNote = tx.note
+        entryDate = MochiDate(
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH) + 1,
+            calendar.get(Calendar.DAY_OF_MONTH),
+        )
+        entryTime = MochiTime(
+            calendar.get(Calendar.HOUR_OF_DAY),
+            calendar.get(Calendar.MINUTE),
+            calendar.get(Calendar.SECOND),
+        )
+        // Use the saved category (name + icon); extra chip is shown if not in visible list.
+        entryCategory = if (tx.category.isBlank()) {
+            null
+        } else {
+            Category(name = tx.category, icon = tx.categoryIcon)
+        }
+        entryEditing = editing
+        entrySheet.show()
+    }
+
+    // Deletes an entry and offers Undo via toast ("<amount> - Deleted").
+    fun deleteTransactionWithUndo(tx: Transaction) {
+        transactions = transactions.filterNot { it.timereal == tx.timereal }
+        TransactionStore.save(context, personKey, transactions)
+        // Root-level host (MainActivity): survives this page popping back to Home,
+        // so Undo stays available after leaving the person.
+        showEntryDeletedUndoToast(
+            undoToastState,
+            currencySymbol + formatAmountInput(minorUnitsToAmount(tx.amount)),
+        ) {
+            transactions = transactions + tx
+            TransactionStore.save(context, personKey, transactions)
+            // Signal the change so Home balances refresh even if this page is gone.
+            person?.let { onPersonUpdated(it) }
+        }
+    }
+
+    fun saveEntry(onDone: () -> Unit) {
+        val updated = Transaction(
+            type = entrySheetType.ifBlank { "Send" },
+            amount = amountToLong(entryAmount),
+            note = entryNote.trim(),
+            timefilled = timefilled(entryDate, entryTime),
+            // Always refresh the real saved time on edit.
+            timereal = System.currentTimeMillis(),
+            category = entryCategory?.name.orEmpty(),
+            categoryIcon = entryCategory?.icon.orEmpty(),
+        )
+        val previousAmount = editingTransaction?.amount ?: 0L
+        transactions = if (editingTransaction != null) {
+            transactions.map { if (it.timereal == editingTransaction?.timereal) updated else it }
+        } else {
+            transactions + updated
+        }
+        TransactionStore.save(context, personKey, transactions)
+        // Roll this entry's amount from its previous value once the page has fully landed.
+        pendingRoll = pendingRoll + (updated.timereal to previousAmount)
+        // Same landing for type/date: their blur transforms trigger with the amount roll.
+        pendingTypes = pendingTypes + (updated.timereal to (editingTransaction?.type ?: updated.type))
+        pendingDates = pendingDates + (updated.timereal to (editingTransaction?.timefilled ?: updated.timefilled))
+        pendingOldTimereal = pendingOldTimereal + (updated.timereal to (editingTransaction?.timereal ?: updated.timereal))
+        // Stay in the drawer after saving: show the just-saved entry read-only again.
+        editingTransaction = updated
+        entrySheetType = updated.type
+        entryAmount = minorUnitsToAmount(updated.amount)
+        entryNote = updated.note
+        entryCategory = if (updated.category.isBlank()) null else Category(updated.category, updated.categoryIcon)
+        entryEditing = false
+        onDone()
+    }
+
+    // Send/Receive glass: accent-tinted control glass with a solid accent fallback.
+    val baseGlass = MochiTheme.materials.controlGlass ?: MochiGlassDefaults.Regular
+    val receiveGlass = baseGlass.copy(
+        tint = receiveColor.copy(alpha = 0.12f),
+        adaptive = false,
+        fallback = receiveColor.copy(alpha = 0.12f),
+    )
+    val sendGlass = baseGlass.copy(
+        tint = sendColor.copy(alpha = 0.12f),
+        adaptive = false,
+        fallback = sendColor.copy(alpha = 0.12f),
+    )
+    val receiveInteraction = remember { MutableInteractionSource() }
+    val sendInteraction = remember { MutableInteractionSource() }
+    // The scaffold's own top-bar backdrop, captured in its actions below so
+    // the footer glass buttons reuse the same recording (no second capture).
+    var scaffoldBackdrop by remember { mutableStateOf<ui.feice.mochi.effect.glass.MochiBackdrop?>(null) }
+    Box(modifier = Modifier.fillMaxSize().background(MochiDefaults.groupedBackground())) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+        MochiLazyCompactTitleScaffold(
+            title = person?.name ?: "Person",
+            contentSpacing = 15.dp,
+            modifier = modifier,
+            navigationIcon = {
+                MochiBackButton()
+            },
+            actions = {
+                val currentBackdrop = LocalMochiBackdrop.current
+                SideEffect { scaffoldBackdrop = currentBackdrop }
+                // Two header buttons merged into one MochiBarGroup: sort + info.
+                MochiBarGroup(navId = "app.trailing") {
+                    // Direct icon, same color as info; no custom button.
+                    MochiBarGroupDropdownItem(
+                        expanded = sortExpanded,
+                        onExpandedChange = { sortExpanded = it },
+                        items = persistentListOf(
+                            MochiItem(
+                                label = "Filled Time",
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = IonIcons.CalendarOutline,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                },
+                            ),
+                            MochiItem(
+                                label = "Real Time",
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = IonIcons.TimeOutline,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                },
+                            ),
+                        ),
+                        onItemClick = { index -> sortByRealTime = index == 1 },
+                        selectedIndex = if (sortByRealTime) 1 else 0,
+                        navId = "app.trailing.sort",
+                        contentKey = if (sortByRealTime) "time-outline" else "calendar-outline",
+                    ) {
+                        Image(
+                            imageVector = if (sortByRealTime) IonIcons.TimeOutline else IonIcons.CalendarOutline,
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(LocalContentColor.current),
+                            modifier = Modifier.size(19.8.dp),
+                        )
+                    }
+                    // Info button opens a dropdown; its items use the direct Ionicons vectors only.
+                    MochiBarGroupDropdownItem(
+                        expanded = infoExpanded,
+                        onExpandedChange = { infoExpanded = it },
+                        items = persistentListOf(
+                            MochiItem(
+                                label = "Share",
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = IonIcons.ShareOutline,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                            MochiItem(
+                                label = "Download",
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = IonIcons.DownloadOutline,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                            MochiItem(
+                                label = "Graph",
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = IonIcons.PieChartOutline,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                            MochiItem(
+                                label = "Info",
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = IonIcons.InformationCircleOutline,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                        ),
+                        onItemClick = { index ->
+                            // Share/Download open the standalone options drawer;
+                            // Info opens the info drawer on its root page.
+                            when (index) {
+                                0 -> {
+                                    shareDownloadMode = false
+                                    shareSheet.show()
+                                }
+                                1 -> {
+                                    shareDownloadMode = true
+                                    shareSheet.show()
+                                }
+                                3 -> infoSheet.show()
+                                2 -> graphSheet.show()
+                            }
+                        },
+                        modifier = Modifier.semantics { contentDescription = "Info" },
+                        navId = "app.trailing.info",
+                        contentKey = "ellipsis-vertical",
+                    ) {
+                        Image(
+                            imageVector = IonIcons.EllipsisVertical,
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(LocalContentColor.current),
+                            modifier = Modifier.size(19.8.dp),
+                        )
+                    }
+                }
+            },
+        ) {
+            item(key = "net-balance") {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Net Balance",
+                    style = MochiTheme.textStyles.subhead,
+                )
+                MochiCounterText(
+                    value = displayedNet,
+                    style = MochiTheme.textStyles.largeTitle,
+                    color = animatedNetBalanceColor,
+                    format = { minor ->
+                        val absText = formatAmountInput(minorUnitsToAmount(kotlin.math.abs(minor)))
+                        if (minor < 0) "-$currencySymbol$absText" else "$currencySymbol$absText"
+                    },
+                )
+            }
+            }
+            if (transactions.isEmpty()) {
+                item(key = "empty") { MochiEmptyState("No transactions") }
+            } else {
+                entryGroups.forEachIndexed { displayIndex, group ->
+                    val chronologicalIndex = if (sortByRealTime) 0 else entryGroups.size - 1 - displayIndex
+                    mochiListSection(key = "transactions-$chronologicalIndex") {
+                    rows(group, key = { it.timereal }) { tx ->
+                            val displayType = if (showLanded) {
+                                tx.type
+                            } else {
+                                landedTypes[tx.timereal] ?: pendingTypes[tx.timereal] ?: tx.type
+                            }
+                            val displayTimefilled = if (showLanded) {
+                                tx.timefilled
+                            } else {
+                                landedDates[tx.timereal] ?: pendingDates[tx.timereal] ?: tx.timefilled
+                            }
+                            val accent = if (displayType == "Send") sendColor else receiveColor
+                            val fromAmount = pendingRoll[tx.timereal]
+                            val displayAmount = if (showLanded) {
+                                tx.amount
+                            } else {
+                                landedAmounts[tx.timereal] ?: fromAmount ?: tx.amount
+                            }
+                            val rollDirection = fromAmount?.let { tx.amount.compareTo(it) } ?: 0
+                            TransactionEntryRow(
+                                tx = tx,
+                                accent = accent,
+                                currencySymbol = currencySymbol,
+                                displayAmount = displayAmount,
+                                rollDirection = rollDirection,
+                                displayType = displayType,
+                                displayTimefilled = displayTimefilled,
+                                onClick = { openEntry(tx, editing = false) },
+                                onLongPressEdit = { openEntry(tx, editing = true) },
+                                onLongPressDelete = { deleteConfirmTx = tx },
+                            )
+                        }
+                    }
+                    }
+                }
+            // Space at the bottom so the last transactions aren't blocked by the Send/Receive buttons.
+            item(key = "bottom-spacer") { Spacer(Modifier.height(96.dp + 33.dp)) }
+        }
+        }
+        // Send/Receive footer overlay (lifted above the keyboard when it opens).
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .imePadding(),
+            ) {
+                // Gradient only (reduced 40%): covers the bottom 58dp, buttons unchanged.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, MochiDefaults.groupedBackground()),
+                            ),
+                        ),
+                )
+                MochiBottomToolbar(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    edgeColor = Color.Transparent,
+                ) {
+                Spacer(Modifier.weight(1f))
+                MochiGlassSurface(
+                    backdrop = scaffoldBackdrop,
+                    material = receiveGlass,
+                    cornerRadius = null,
+                    interactionSource = receiveInteraction,
+                    modifier = Modifier
+                        .padding(bottom = 33.dp)
+                        .size(64.dp)
+                        .semantics { contentDescription = "Receive" }
+                        .mochiPressDeform(scale = 1.16f)
+                        .clickable(receiveInteraction, indication = null) {
+                            sheetType = "Receive"
+                            sheet.show()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MochiIonicon("arrow-down", size = 28.dp, tint = receiveColor)
+                }
+                Spacer(Modifier.width(3.dp))
+                MochiGlassSurface(
+                    backdrop = scaffoldBackdrop,
+                    material = sendGlass,
+                    cornerRadius = null,
+                    interactionSource = sendInteraction,
+                    modifier = Modifier
+                        .padding(bottom = 33.dp)
+                        .size(64.dp)
+                        .semantics { contentDescription = "Send" }
+                        .mochiPressDeform(scale = 1.16f)
+                        .clickable(sendInteraction, indication = null) {
+                            sheetType = "Send"
+                            sheet.show()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MochiIonicon("arrow-up", size = 28.dp, tint = sendColor)
+                }
+                Spacer(Modifier.weight(1f))
+            }
+            }
+    }
+
+    // Save confirmations for the share drawer downloads (window overlay, above the drawer).
+    MochiToastHost(state = shareToast)
+
+    // Reset to the root page only once the close animation has fully finished
+    // (onDismiss), so an inner page does not slide back during the exit.
+    BroDueSheet(
+        state = sheet,
+        navigator = sheetNav,
+        onDismiss = { if (sheetNav.canPop) sheetNav.popTo(0) },
+    ) {
+        AutoUnfocusOnPageChange(navigator = sheetNav, sheetState = sheet)
+        // Amount autofocus fires from the sheet spring itself: when the opening
+        // movement decays to ~zero at settle (position-driven, no timers).
+        val amountSettleFocus = AutoFocusOnSheetSettle(sheet, keyboardScripts.amountFocus)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Box(amountSettleFocus)
+            MochiNavHost(sheetNav) { route ->
+            when (route) {
+                CategoryRoute -> {
+                    val reorderState = rememberMochiReorderState { from, to ->
+                        val reordered = allCategories.toMutableList().apply { add(to, removeAt(from)) }
+                        val order = reordered.map { it.name }
+                        categoryOrder = order
+                        CategoryStore.saveOrder(context, order)
+                    }
+                    MochiSheetScaffold(
+                        header = {
+                            MochiSheetHeader(
+                                title = "Categories",
+                                navigationIcon = { MochiBackButton() },
+                                actions = {
+                                    MochiBarIconButton(
+                                        onClick = { sheetNav.pushOnce(AddCategoryRoute) },
+                                        enabled = true,
+                                        modifier = Modifier.semantics { contentDescription = "Add Category" },
+                                        navId = "add-category",
+                                        contentKey = "add",
+                                    ) {
+                                        MochiIonicon("add", size = 22.dp)
+                                    }
+                                },
+                            )
+                        },
+                    ) {
+                        MochiListCard(showDividers = !reorderState.isDragging) {
+                            allCategories.forEachIndexed { index, category ->
+                                val isCustom = customCategories.any { it.name == category.name }
+                                MochiListRow(
+                                    title = category.name,
+                                    modifier = Modifier.mochiReorderable(
+                                        state = reorderState,
+                                        key = category.name,
+                                        index = index,
+                                        liftedColor = MochiTheme.colorScheme.surfaceContainer,
+                                    ),
+                                    onClick = if (isCustom) {
+                                        {
+                                            editingCategoryName = category.name
+                                            sheetNav.pushOnce(EditCategoryRoute)
+                                        }
+                                    } else null,
+                                    enabled = isCustom,
+                                    leadingStyle = MochiListLeadingStyle.Tile,
+                                    leading = { CategoryIcon(category.icon, size = 24.dp) },
+                                    trailing = {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            val hidden = category.name in hiddenCategories
+                                            MochiIconButton(
+                                                onClick = {
+                                                    val name = category.name
+                                                    hiddenCategories = if (name in hiddenCategories) {
+                                                        hiddenCategories - name
+                                                    } else {
+                                                        hiddenCategories + name
+                                                    }
+                                                    CategoryStore.saveHidden(context, hiddenCategories)
+                                                },
+                                                modifier = Modifier.semantics {
+                                                    contentDescription = if (hidden) "Unhide ${category.name}" else "Hide ${category.name}"
+                                                },
+                                                style = MochiButtonStyle.Tonal,
+                                                colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal).copy(
+                                                    container = Color.Transparent,
+                                                    pressedContainer = Color.Transparent,
+                                                    disabledContainer = Color.Transparent,
+                                                    outline = Color.Transparent,
+                                                ),
+                                                size = 32.dp,
+                                            ) {
+                                                val eyeIcon = rememberMochiIonicon(if (hidden) "eye-off" else "eye", MochiIconStyle.Outline)
+                                                eyeIcon?.let { MochiMorphIcon(it, size = 24.dp) }
+                                            }
+                                            MochiIonicon("reorder-two", size = 20.dp, contentDescription = "Drag to reorder")
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                AddCategoryRoute -> {
+                    var newCategory by remember { mutableStateOf("") }
+                    var selectedIcon by remember { mutableStateOf<String?>(null) }
+                    val trimmedName = newCategory.trim()
+                    val canAddCategory = newCategory.isNotBlank() &&
+                        selectedIcon != null &&
+                        trimmedName !in defaultCategories.map { it.name } &&
+                        trimmedName !in customCategories.map { it.name }
+                    val addColors = if (canAddCategory) {
+                        MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                    } else {
+                        MochiButtonDefaults.barColors()
+                    }
+                    MochiSheetScaffold(
+                        header = {
+                            MochiSheetHeader(
+                                title = "Add Category",
+                                navigationIcon = {
+                                    MochiBackButton(onClick = {
+                                        sheetNav.pop()
+                                    })
+                                },
+                                actions = {
+                                    MochiBarButton(
+                                        text = "Add",
+                                        onClick = {
+                                            val name = newCategory.trim()
+                                            val icon = selectedIcon ?: return@MochiBarButton
+                                            if (name.isEmpty() ||
+                                                name in defaultCategories.map { it.name } ||
+                                                name in customCategories.map { it.name }
+                                            ) return@MochiBarButton
+                                            customCategories = customCategories + Category(name = name, icon = icon)
+                                            CategoryStore.save(context, customCategories)
+                                            newCategory = ""
+                                            selectedIcon = null
+                                            sheetNav.popTo(1)
+                                        },
+                                        enabled = canAddCategory,
+                                        colors = addColors,
+                                        navId = "save",
+                                    )
+                                },
+                            )
+                        },
+                    ) {
+                        MochiTextField(
+                            value = newCategory,
+                            onValueChange = { newCategory = sanitizeCategoryName(it) },
+                            placeholder = "Category Name",
+                            leading = { MochiIonicon("create") },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        )
+                        CategoryIcons.list.chunked(5).forEach { rowIcons ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                rowIcons.forEach { icon ->
+                                    MochiButton(
+                                        onClick = { selectedIcon = icon.key },
+                                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                                        style = if (selectedIcon == icon.key) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
+                                        contentPadding = PaddingValues(0.dp),
+                                        minHeight = 0.dp,
+                                        cornerRadius = 20.dp,
+                                    ) {
+                                        CategoryIcon(icon.key, size = 24.dp)
+                                    }
+                                }
+                                repeat(5 - rowIcons.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                EditCategoryRoute -> {
+                    val editingCategory = customCategories.firstOrNull { it.name == editingCategoryName }
+                    var newCategory by remember(editingCategory) { mutableStateOf(editingCategory?.name ?: "") }
+                    var selectedIcon by remember(editingCategory) { mutableStateOf(editingCategory?.icon) }
+                    var deleteCategoryDialog by remember { mutableStateOf(false) }
+                    val oldName = editingCategory?.name.orEmpty()
+                    val originalIcon = editingCategory?.icon.orEmpty()
+                    val trimmedName = newCategory.trim()
+                    val hasChanges = trimmedName != oldName || selectedIcon != originalIcon
+                    val canEditCategory = newCategory.isNotBlank() &&
+                        selectedIcon != null &&
+                        hasChanges &&
+                        trimmedName !in defaultCategories.map { it.name } &&
+                        trimmedName !in customCategories.filter { it.name != oldName }.map { it.name }
+                    val editColors = if (canEditCategory) {
+                        MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                    } else {
+                        MochiButtonDefaults.barColors()
+                    }
+                    MochiSheetScaffold(
+                        header = {
+                            MochiSheetHeader(
+                                title = "Edit Category",
+                                navigationIcon = {
+                                    MochiBackButton(onClick = {
+                                        sheetNav.pop()
+                                    })
+                                },
+                                actions = {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        MochiBarIconButton(
+                                            onClick = { deleteCategoryDialog = true },
+                                            modifier = Modifier.semantics { contentDescription = "Delete Category" },
+                                            navId = "delete-category",
+                                            contentKey = "trash",
+                                            colors = MochiButtonDefaults.barColors(),
+                                        ) {
+                                            MochiIonicon("trash", size = 22.dp, tint = sendColor)
+                                        }
+                                        MochiBarButton(
+                                            text = "Save",
+                                            onClick = {
+                                                val name = newCategory.trim()
+                                                val icon = selectedIcon ?: return@MochiBarButton
+                                                if (name.isEmpty() ||
+                                                    name in defaultCategories.map { it.name } ||
+                                                    name in customCategories.filter { it.name != oldName }.map { it.name }
+                                                ) return@MochiBarButton
+                                                customCategories = customCategories.map { category ->
+                                                    if (category.name == oldName) Category(name = name, icon = icon) else category
+                                                }
+                                                categoryOrder = categoryOrder.map { if (it == oldName) name else it }
+                                                CategoryStore.save(context, customCategories)
+                                                CategoryStore.saveOrder(context, categoryOrder)
+                                                editingCategoryName = ""
+                                                sheetNav.popTo(1)
+                                            },
+                                            enabled = canEditCategory,
+                                            colors = editColors,
+                                            navId = "save",
+                                        )
+                                    }
+                                },
+                            )
+                        },
+                    ) {
+                        // Delete confirmation: removing the category leaves saved entries unchanged.
+                        MochiDialog(
+                            visible = deleteCategoryDialog,
+                            onDismissRequest = { deleteCategoryDialog = false },
+                            title = "Delete category?",
+                            message = "\"$oldName\" will be removed from your categories. This will not affect entries already saved with it. They will remain unchanged.",
+                                colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+                            actions = persistentListOf(
+                                MochiDialogAction(
+                                    label = "Cancel",
+                                    role = MochiDialogActionRole.Cancel,
+                                    onClick = { deleteCategoryDialog = false },
+                                ),
+                                MochiDialogAction(
+                                    label = "Delete",
+                                    role = MochiDialogActionRole.Destructive,
+                                    onClick = {
+                                        deleteCategoryDialog = false
+                                        customCategories = customCategories.filterNot { it.name == oldName }
+                                        categoryOrder = categoryOrder.filterNot { it == oldName }
+                                        CategoryStore.save(context, customCategories)
+                                        CategoryStore.saveOrder(context, categoryOrder)
+                                        editingCategoryName = ""
+                                        sheetNav.popTo(1)
+                                    },
+                                ),
+                            ),
+                        )
+                        MochiTextField(
+                            value = newCategory,
+                            onValueChange = { newCategory = sanitizeCategoryName(it) },
+                            placeholder = "Category Name",
+                            leading = { MochiIonicon("create") },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        )
+                        CategoryIcons.list.chunked(5).forEach { rowIcons ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                rowIcons.forEach { icon ->
+                                    MochiButton(
+                                        onClick = { selectedIcon = icon.key },
+                                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                                        style = if (selectedIcon == icon.key) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
+                                        contentPadding = PaddingValues(0.dp),
+                                        minHeight = 0.dp,
+                                        cornerRadius = 20.dp,
+                                    ) {
+                                        CategoryIcon(icon.key, size = 24.dp)
+                                    }
+                                }
+                                repeat(5 - rowIcons.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> TransactionSheetPage(
+                    sheetType = sheetType,
+                    amount = amount,
+                    note = note,
+                    date = date,
+                    time = time,
+                    canReset = canReset,
+                    sendColor = sendColor,
+                    receiveColor = receiveColor,
+                    currencySymbol = currencySymbol,
+                    visibleCategories = visibleCategories,
+                    selectedCategory = selectedCategory,
+                    onClose = { sheet.hide() },
+                    onReset = {
+                        amount = ""
+                        note = ""
+                        date = cleanDate
+                        time = cleanTime
+                    },
+                    onSave = { saveSendReceive { sheet.hide() } },
+                    onAmountChange = { amount = it },
+                    onNoteChange = { note = it },
+                    onDateChange = { date = it },
+                    onTimeChange = { time = it },
+                    onCategorySelect = { selectedCategory = it },
+                    onAddCategory = {
+                        sheetNav.pushOnce(CategoryRoute)
+                    },
+                    amountModifier = keyboardScripts.amountModifier(),
+                    noteModifier = keyboardScripts.noteModifier(),
+                )
+            }
+        }
+        }
+    }
+
+    BroDueSheet(state = entrySheet, navigator = entrySheetNav) {
+        AutoUnfocusOnPageChange(navigator = entrySheetNav, sheetState = entrySheet)
+        val entryKeyboardScripts = rememberKeyboardScripts()
+        LaunchedEffect(entryEditing) {
+            if (entryEditing) entryKeyboardScripts.requestAmountFocus()
+        }
+        MochiNavHost(entrySheetNav) { route ->
+            when (route) {
+                CategoryRoute -> {
+                    val reorderState = rememberMochiReorderState { from, to ->
+                        val reordered = allCategories.toMutableList().apply { add(to, removeAt(from)) }
+                        val order = reordered.map { it.name }
+                        categoryOrder = order
+                        CategoryStore.saveOrder(context, order)
+                    }
+                    MochiSheetScaffold(
+                        header = {
+                            MochiSheetHeader(
+                                title = "Categories",
+                                navigationIcon = { MochiBackButton() },
+                                actions = {
+                                    MochiBarIconButton(
+                                        onClick = { entrySheetNav.pushOnce(AddCategoryRoute) },
+                                        enabled = true,
+                                        modifier = Modifier.semantics { contentDescription = "Add Category" },
+                                        navId = "add-category",
+                                        contentKey = "add",
+                                    ) {
+                                        MochiIonicon("add", size = 22.dp)
+                                    }
+                                },
+                            )
+                        },
+                    ) {
+                        MochiListCard(showDividers = !reorderState.isDragging) {
+                            allCategories.forEachIndexed { index, category ->
+                                val isCustom = customCategories.any { it.name == category.name }
+                                MochiListRow(
+                                    title = category.name,
+                                    modifier = Modifier.mochiReorderable(
+                                        state = reorderState,
+                                        key = category.name,
+                                        index = index,
+                                        liftedColor = MochiTheme.colorScheme.surfaceContainer,
+                                    ),
+                                    onClick = if (isCustom) {
+                                        {
+                                            editingCategoryName = category.name
+                                            entrySheetNav.pushOnce(EditCategoryRoute)
+                                        }
+                                    } else null,
+                                    enabled = isCustom,
+                                    leadingStyle = MochiListLeadingStyle.Tile,
+                                    leading = { CategoryIcon(category.icon, size = 24.dp) },
+                                    trailing = {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            val hidden = category.name in hiddenCategories
+                                            MochiIconButton(
+                                                onClick = {
+                                                    val name = category.name
+                                                    hiddenCategories = if (name in hiddenCategories) {
+                                                        hiddenCategories - name
+                                                    } else {
+                                                        hiddenCategories + name
+                                                    }
+                                                    CategoryStore.saveHidden(context, hiddenCategories)
+                                                },
+                                                modifier = Modifier.semantics {
+                                                    contentDescription = if (hidden) "Unhide ${category.name}" else "Hide ${category.name}"
+                                                },
+                                                style = MochiButtonStyle.Tonal,
+                                                colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal).copy(
+                                                    container = Color.Transparent,
+                                                    pressedContainer = Color.Transparent,
+                                                    disabledContainer = Color.Transparent,
+                                                    outline = Color.Transparent,
+                                                ),
+                                                size = 32.dp,
+                                            ) {
+                                                val eyeIcon = rememberMochiIonicon(if (hidden) "eye-off" else "eye", MochiIconStyle.Outline)
+                                                eyeIcon?.let { MochiMorphIcon(it, size = 24.dp) }
+                                            }
+                                            MochiIonicon("reorder-two", size = 20.dp, contentDescription = "Drag to reorder")
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                AddCategoryRoute -> {
+                    var newCategory by remember { mutableStateOf("") }
+                    var selectedIcon by remember { mutableStateOf<String?>(null) }
+                    val trimmedName = newCategory.trim()
+                    val canAddCategory = newCategory.isNotBlank() &&
+                        selectedIcon != null &&
+                        trimmedName !in defaultCategories.map { it.name } &&
+                        trimmedName !in customCategories.map { it.name }
+                    val addColors = if (canAddCategory) {
+                        MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                    } else {
+                        MochiButtonDefaults.barColors()
+                    }
+                    MochiSheetScaffold(
+                        header = {
+                            MochiSheetHeader(
+                                title = "Add Category",
+                                navigationIcon = {
+                                    MochiBackButton(onClick = {
+                                        entrySheetNav.pop()
+                                    })
+                                },
+                                actions = {
+                                    MochiBarButton(
+                                        text = "Add",
+                                        onClick = {
+                                            val name = newCategory.trim()
+                                            val icon = selectedIcon ?: return@MochiBarButton
+                                            if (name.isEmpty() ||
+                                                name in defaultCategories.map { it.name } ||
+                                                name in customCategories.map { it.name }
+                                            ) return@MochiBarButton
+                                            customCategories = customCategories + Category(name = name, icon = icon)
+                                            CategoryStore.save(context, customCategories)
+                                            newCategory = ""
+                                            selectedIcon = null
+                                            entrySheetNav.popTo(1)
+                                        },
+                                        enabled = canAddCategory,
+                                        colors = addColors,
+                                        navId = "save",
+                                    )
+                                },
+                            )
+                        },
+                    ) {
+                        MochiTextField(
+                            value = newCategory,
+                            onValueChange = { newCategory = sanitizeCategoryName(it) },
+                            placeholder = "Category Name",
+                            leading = { MochiIonicon("create") },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        )
+                        CategoryIcons.list.chunked(5).forEach { rowIcons ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                rowIcons.forEach { icon ->
+                                    MochiButton(
+                                        onClick = { selectedIcon = icon.key },
+                                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                                        style = if (selectedIcon == icon.key) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
+                                        contentPadding = PaddingValues(0.dp),
+                                        minHeight = 0.dp,
+                                        cornerRadius = 20.dp,
+                                    ) {
+                                        CategoryIcon(icon.key, size = 24.dp)
+                                    }
+                                }
+                                repeat(5 - rowIcons.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                EditCategoryRoute -> {
+                    val editingCategory = customCategories.firstOrNull { it.name == editingCategoryName }
+                    var newCategory by remember(editingCategory) { mutableStateOf(editingCategory?.name ?: "") }
+                    var selectedIcon by remember(editingCategory) { mutableStateOf(editingCategory?.icon) }
+                    var deleteCategoryDialog by remember { mutableStateOf(false) }
+                    val oldName = editingCategory?.name.orEmpty()
+                    val originalIcon = editingCategory?.icon.orEmpty()
+                    val trimmedName = newCategory.trim()
+                    val hasChanges = trimmedName != oldName || selectedIcon != originalIcon
+                    val canEditCategory = newCategory.isNotBlank() &&
+                        selectedIcon != null &&
+                        hasChanges &&
+                        trimmedName !in defaultCategories.map { it.name } &&
+                        trimmedName !in customCategories.filter { it.name != oldName }.map { it.name }
+                    val editColors = if (canEditCategory) {
+                        MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                    } else {
+                        MochiButtonDefaults.barColors()
+                    }
+                    MochiSheetScaffold(
+                        header = {
+                            MochiSheetHeader(
+                                title = "Edit Category",
+                                navigationIcon = {
+                                    MochiBackButton(onClick = {
+                                        entrySheetNav.pop()
+                                    })
+                                },
+                                actions = {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        MochiBarIconButton(
+                                            onClick = { deleteCategoryDialog = true },
+                                            modifier = Modifier.semantics { contentDescription = "Delete Category" },
+                                            navId = "delete-category",
+                                            contentKey = "trash",
+                                            colors = MochiButtonDefaults.barColors(),
+                                        ) {
+                                            MochiIonicon("trash", size = 22.dp, tint = sendColor)
+                                        }
+                                        MochiBarButton(
+                                            text = "Save",
+                                            onClick = {
+                                                val name = newCategory.trim()
+                                                val icon = selectedIcon ?: return@MochiBarButton
+                                                if (name.isEmpty() ||
+                                                    name in defaultCategories.map { it.name } ||
+                                                    name in customCategories.filter { it.name != oldName }.map { it.name }
+                                                ) return@MochiBarButton
+                                                customCategories = customCategories.map { category ->
+                                                    if (category.name == oldName) Category(name = name, icon = icon) else category
+                                                }
+                                                categoryOrder = categoryOrder.map { if (it == oldName) name else it }
+                                                CategoryStore.save(context, customCategories)
+                                                CategoryStore.saveOrder(context, categoryOrder)
+                                                editingCategoryName = ""
+                                                entrySheetNav.popTo(1)
+                                            },
+                                            enabled = canEditCategory,
+                                            colors = editColors,
+                                            navId = "save",
+                                        )
+                                    }
+                                },
+                            )
+                        },
+                    ) {
+                        // Delete confirmation: removing the category leaves saved entries unchanged.
+                        MochiDialog(
+                            visible = deleteCategoryDialog,
+                            onDismissRequest = { deleteCategoryDialog = false },
+                            title = "Delete category?",
+                            message = "\"$oldName\" will be removed from your categories. This will not affect entries already saved with it. They will remain unchanged.",
+                                colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+                            actions = persistentListOf(
+                                MochiDialogAction(
+                                    label = "Cancel",
+                                    role = MochiDialogActionRole.Cancel,
+                                    onClick = { deleteCategoryDialog = false },
+                                ),
+                                MochiDialogAction(
+                                    label = "Delete",
+                                    role = MochiDialogActionRole.Destructive,
+                                    onClick = {
+                                        deleteCategoryDialog = false
+                                        customCategories = customCategories.filterNot { it.name == oldName }
+                                        categoryOrder = categoryOrder.filterNot { it == oldName }
+                                        CategoryStore.save(context, customCategories)
+                                        CategoryStore.saveOrder(context, categoryOrder)
+                                        editingCategoryName = ""
+                                        entrySheetNav.popTo(1)
+                                    },
+                                ),
+                            ),
+                        )
+                        MochiTextField(
+                            value = newCategory,
+                            onValueChange = { newCategory = sanitizeCategoryName(it) },
+                            placeholder = "Category Name",
+                            leading = { MochiIonicon("create") },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        )
+                        CategoryIcons.list.chunked(5).forEach { rowIcons ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                rowIcons.forEach { icon ->
+                                    MochiButton(
+                                        onClick = { selectedIcon = icon.key },
+                                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                                        style = if (selectedIcon == icon.key) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
+                                        contentPadding = PaddingValues(0.dp),
+                                        minHeight = 0.dp,
+                                        cornerRadius = 20.dp,
+                                    ) {
+                                        CategoryIcon(icon.key, size = 24.dp)
+                                    }
+                                }
+                                repeat(5 - rowIcons.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> TransactionSheetPage(
+                    sheetType = entrySheetType,
+                    amount = entryAmount,
+                    note = entryNote,
+                    date = entryDate,
+                    time = entryTime,
+                    canReset = entryCanReset,
+                    sendColor = sendColor,
+                    receiveColor = receiveColor,
+                    currencySymbol = currencySymbol,
+                    visibleCategories = visibleCategories,
+                    selectedCategory = entryCategory,
+                    onClose = { entrySheet.hide() },
+                    onReset = {
+                        entryAmount = ""
+                        entryNote = ""
+                        entryDate = cleanDate
+                        entryTime = cleanTime
+                    },
+                    onSave = { saveEntry {} },
+                    onAmountChange = { entryAmount = it },
+                    onNoteChange = { entryNote = it },
+                    onDateChange = { entryDate = it },
+                    onTimeChange = { entryTime = it },
+                    onCategorySelect = { entryCategory = it },
+                    onAddCategory = {
+                        entrySheetNav.pushOnce(CategoryRoute)
+                    },
+                    readOnly = !entryEditing,
+                    showReset = false,
+                    alwaysShowSelectedCategory = true,
+                    savedAtMillis = editingTransaction?.timereal,
+                    showTypeSegment = true,
+                    onTypeChange = { entrySheetType = it },
+                    onEdit = { entryEditing = true },
+                    onExitEdit = { orig ->
+                        // Exit editing without saving; restore the original values captured on entering edit mode.
+                        entryEditing = false
+                        entryAmount = orig.amount
+                        entryNote = orig.note
+                        entryDate = orig.date
+                        entryTime = orig.time
+                        entryCategory = orig.selectedCategory
+                        if (orig.type.isNotBlank()) entrySheetType = orig.type
+                    },
+                    onDelete = {
+                        // Delete this entry without saving; persist and leave the drawer.
+                        val target = editingTransaction
+                        if (target != null) {
+                            deleteTransactionWithUndo(target)
+                        }
+                        editingTransaction = null
+                        entryEditing = false
+                        entrySheet.hide()
+                    },
+                    amountModifier = entryKeyboardScripts.amountModifier(),
+                    noteModifier = entryKeyboardScripts.noteModifier(),
+                )
+            }
+        }
+    }
+
+    // Standalone share/download options drawer (from the info dropdown's Share/Download).
+    person?.let { currentPerson ->
+        ShareDownloadDrawer(
+            sheetState = shareSheet,
+            downloadMode = shareDownloadMode,
+            person = currentPerson,
+            transactions = transactions,
+            currencySymbol = currencySymbol,
+            netMinor = netBalance,
+            toastState = shareToast,
+        )
+    }
+
+    person?.let { currentPerson ->
+        PersonInfoDrawer(
+            sheetState = infoSheet,
+            person = currentPerson,
+            transactions = transactions,
+            currencySymbol = currencySymbol,
+            netMinor = netBalance,
+            onPersonUpdated = onPersonUpdated,
+            onArchived = {
+                infoSheet.hide()
+                nav?.pop()
+            },
+            onArchiveUndoToast = { updated -> showArchiveUndoToast(undoToastState, context, updated, onPersonUpdated) },
+            onUnarchivedToast = { updated -> showRestoredToast(undoToastState, updated) },
+        )
+    }
+    PersonGraphDrawer(
+        sheetState = graphSheet,
+        transactions = transactions,
+        currencySymbol = currencySymbol,
+    )
+
+    // Long-press Delete confirmation: hold-to-confirm, same as the drawer delete.
+    deleteConfirmTx?.let { target ->
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { deleteConfirmTx = null },
+            title = "Delete entry?",
+            message = "You can't undo this.",
+                colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "Cancel",
+                    role = MochiDialogActionRole.Cancel,
+                    onClick = { deleteConfirmTx = null },
+                ),
+                MochiDialogAction(
+                    label = "Delete",
+                    role = MochiDialogActionRole.Destructive,
+                    holdToConfirm = true,
+                    onClick = {
+                        deleteConfirmTx = null
+                        deleteTransactionWithUndo(target)
+                    },
+                ),
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun AmountField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    currencySymbol: String,
+    amountModifier: Modifier,
+    modifier: Modifier = Modifier,
+) {
+    // Keep the cursor at the end of the amount once the field is focused,
+    // so auto-focus lands at the very last position.
+    var fieldState by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    LaunchedEffect(value) {
+        fieldState = fieldState.copy(
+            text = value,
+            selection = TextRange(value.length),
+            composition = null,
+        )
+    }
+    val baseFontSize = 80.sp
+    val baseLineHeight = 88.sp
+    val baseAmountStyle = MochiTheme.textStyles.body.copy(fontSize = baseFontSize, lineHeight = baseLineHeight)
+    val fieldColors = MochiTextFieldDefaults.colors(container = Color.Transparent)
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val symbolWidthPx = textMeasurer.measure(currencySymbol, baseAmountStyle).size.width.toFloat()
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(120.dp)
+            .background(MochiDefaults.fill(), MochiTextFieldDefaults.Shape)
+            .padding(start = 16.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
+    ) {
+        val availableWidthPx = with(density) {
+            (maxWidth.toPx() - symbolWidthPx - MochiTextFieldDefaults.HorizontalPadding.toPx() * 2f - 10.dp.toPx())
+                .coerceAtLeast(1f)
+        }
+        val textWidthPx = textMeasurer.measure(
+            text = formatAmountInput(value),
+            style = baseAmountStyle,
+            constraints = Constraints(maxWidth = Int.MAX_VALUE),
+        ).size.width.toFloat()
+        // No animation, no horizontal scrolling: when it does not fit, shrink the font synchronously to exactly fit.
+        val fontScale = if (textWidthPx <= availableWidthPx) 1f else (availableWidthPx / textWidthPx).coerceIn(0.45f, 1f)
+        val amountStyle = baseAmountStyle.copy(fontSize = baseFontSize * fontScale)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = currencySymbol,
+                style = amountStyle,
+                color = fieldColors.placeholder,
+                maxLines = 1,
+            )
+            val amountInputStyle = amountStyle.copy(color = fieldColors.content)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(104.dp)
+                    .padding(start = MochiTextFieldDefaults.HorizontalPadding),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicTextField(
+                    value = fieldState,
+                    onValueChange = { v ->
+                        val sanitized = sanitizeAmount(v.text)
+                        fieldState = if (sanitized == v.text) {
+                            v
+                        } else {
+                            TextFieldValue(sanitized, TextRange(sanitized.length), null)
+                        }
+                        onValueChange(sanitized)
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    textStyle = amountInputStyle,
+                    cursorBrush = SolidColor(fieldColors.cursor),
+                    singleLine = true,
+                    maxLines = 1,
+                    visualTransformation = AmountGroupingTransformation,
+                    modifier = Modifier.fillMaxWidth().then(amountModifier),
+                )
+            }
+        }
+    }
+}
+
+internal fun formatAmountInput(amount: String): String {
+    if (amount.isEmpty()) return ""
+    val dot = amount.indexOf('.')
+    val whole = if (dot >= 0) amount.substring(0, dot) else amount
+    val fraction = if (dot >= 0) amount.substring(dot + 1) else ""
+    val groupedWhole = if (whole.isEmpty()) {
+        ""
+    } else {
+        val formatter = NumberFormat.getIntegerInstance(Locale.getDefault()) as DecimalFormat
+        formatter.minimumIntegerDigits = whole.length
+        formatter.format(whole.toLongOrNull() ?: 0L)
+    }
+    return if (dot >= 0) "$groupedWhole.$fraction" else groupedWhole
+}
+
+internal fun amountToLong(amount: String): Long {
+    val sanitized = sanitizeAmount(amount.trim())
+    if (sanitized.isEmpty()) return 0L
+    val dot = sanitized.indexOf('.')
+    val whole = (if (dot >= 0) sanitized.substring(0, dot) else sanitized).ifEmpty { "0" }
+    val fraction = if (dot >= 0) sanitized.substring(dot + 1) else ""
+    val cents = fraction.filter { it in '0'..'9' }.take(2).padEnd(2, '0').ifEmpty { "0" }
+    return whole.toLongOrNull()?.times(100L)?.plus(cents.toLongOrNull() ?: 0L) ?: 0L
+}
+
+internal fun minorUnitsToAmount(minorUnits: Long): String {
+    val whole = kotlin.math.abs(minorUnits / 100L)
+    val cents = kotlin.math.abs(minorUnits % 100L)
+    // Drop the decimal when there are no cents: 100, not 100.00
+    return if (cents == 0L) "$whole" else "$whole.${cents.toString().padStart(2, '0')}"
+}
+
+internal fun sanitizeAmount(input: String): String {
+    var whole = ""
+    var fraction = ""
+    var dotSeen = false
+    for (char in input) {
+        when {
+            char == '.' && !dotSeen -> dotSeen = true
+            char in '0'..'9' -> {
+                if (dotSeen) {
+                    if (fraction.length < 2) fraction += char
+                } else if (whole.length < 6) {
+                    whole += char
+                }
+            }
+        }
+    }
+    return when {
+        dotSeen && whole.isEmpty() -> "0.$fraction"
+        dotSeen -> "$whole.$fraction"
+        else -> whole
+    }
+}
+/** Adds device thousand separators to the raw amount while keeping the cursor mapped correctly. */
+private object AmountGroupingTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val original = text.text
+        val formatted = formatAmountInput(original)
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                var raw = 0
+                var transformed = 0
+                while (raw < offset && raw < original.length) {
+                    if (transformed < formatted.length && formatted[transformed] == ',') transformed++
+                    transformed++
+                    raw++
+                }
+                return transformed.coerceAtMost(formatted.length)
+            }
+
+            override fun transformedToOriginal(offset: Int): Int {
+                var transformed = 0
+                var raw = 0
+                while (transformed < offset && transformed < formatted.length) {
+                    if (formatted[transformed] != ',') raw++
+                    transformed++
+                }
+                return raw.coerceAtMost(original.length)
+            }
+        }
+        return TransformedText(AnnotatedString(formatted), mapping)
+    }
+}
+
+
+/** One transaction row, extracted so each entry keeps a stable identity during sort reordering. */
+@Composable
+internal fun TransactionEntryRow(
+    tx: Transaction,
+    accent: Color,
+    currencySymbol: String,
+    displayAmount: Long,
+    rollDirection: Int,
+    amountStyle: TextStyle? = null,
+    titleLabel: String? = null,
+    displayType: String = tx.type,
+    displayTimefilled: Long = tx.timefilled,
+    onClick: () -> Unit,
+    onLongPressEdit: () -> Unit = {},
+    onLongPressDelete: () -> Unit = {},
+    showLongPressMenu: Boolean = true,
+    rowBackground: Color? = null,
+) {
+    // Filled date only (no time), in the device default date format.
+    val filledDateText = remember(displayTimefilled) {
+        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(Date(displayTimefilled))
+    }
+    val labelText = titleLabel ?: displayType
+    // Type-driven colors follow the displayed type and animate smoothly when it flips at landing.
+    val animatedAccent by animateColorAsState(
+        targetValue = accent,
+        animationSpec = MochiSprings.snappy(450),
+        label = "entryAccent",
+    )
+    // Long-press menu (Edit / Delete), same lifted-card behaviour as the Home rows.
+    MochiContextMenu(
+        items = persistentListOf(
+            MochiItem(
+                label = "Edit",
+                icon = { tint ->
+                    Image(
+                        imageVector = IonIcons.CreateOutline,
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(tint),
+                        modifier = Modifier.size(22.dp),
+                    )
+                },
+            ),
+            MochiItem(
+                label = "Delete",
+                destructive = true,
+                divider = true,
+                icon = { tint ->
+                    Image(
+                        imageVector = IonIcons.TrashOutline,
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(tint),
+                        modifier = Modifier.size(22.dp),
+                    )
+                },
+            ),
+        ),
+        onItemClick = { index -> if (index == 0) onLongPressEdit() else onLongPressDelete() },
+        enabled = showLongPressMenu,
+        // Invisible 1dp accessory: forces mochi to uplift the card with the menu
+        // below it when there is no space underneath (see the Home rows).
+        accessory = { Spacer(Modifier.size(1.dp)) },
+    ) {
+        // Own card background: matches the host list card normally, and travels
+        // with the row when the context menu lifts it. Inset 1dp top/bottom so
+        // the section dividers at the row boundaries stay visible while the
+        // lifted clone lands back into place instead of being covered by it.
+        Box {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .padding(vertical = 1.dp)
+                    .background(
+                        rowBackground ?: MochiDefaults.groupedContainer(),
+                        MochiRoundedRectangle(MochiListDefaults.SectionCorner),
+                    ),
+            )
+            MochiListRow(
+                // No grey press overlay when long-pressing for the context menu.
+                colors = MochiListDefaults.colors(highlight = Color.Transparent),
+                onClick = onClick,
+                title = "",
+            titleTrailing = {
+                Column(horizontalAlignment = Alignment.Start) {
+                    // Blur-transforms when the displayed Send/Receive text changes at landing.
+                    MochiBlurCrossfade(labelText, contentAlignment = Alignment.CenterStart) { text ->
+                        Text(
+                            text = text,
+                            style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Bold),
+                            color = MochiTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                        )
+                    }
+                    // Blur-transforms when the displayed date changes at landing.
+                    MochiBlurCrossfade(filledDateText, contentAlignment = Alignment.CenterStart) { text ->
+                        Text(
+                            text = text,
+                            style = MochiTheme.textStyles.footnote,
+                            color = MochiTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            trailing = {
+                MochiCounterText(
+                    text = currencySymbol + formatAmountInput(minorUnitsToAmount(displayAmount)),
+                    direction = rollDirection,
+                    style = amountStyle ?: MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Bold),
+                    color = animatedAccent,
+                )
+            },
+            leadingSize = 34.dp,
+            leadingStyle = MochiListLeadingStyle.Tile,
+            leading = {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(
+                            animatedAccent.copy(alpha = 0.18f),
+                            MochiRoundedRectangle(MochiListDefaults.LeadingCorner),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Blur-transforms (with its accent tint) when the displayed type flips.
+                    MochiBlurCrossfade(displayType, contentAlignment = Alignment.Center) { type ->
+                        MochiIonicon(
+                            if (type == "Send") "arrow-up" else "arrow-down",
+                            tint = animatedAccent,
+                            size = 18.dp,
+                        )
+                    }
+                }
+            },
+            )
+        }
+    }
+}

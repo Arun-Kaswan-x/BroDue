@@ -1,0 +1,92 @@
+name: Release
+
+# Owner-only automated release: fill in the changelog, click "Run workflow",
+# and this builds a signed APK from main and publishes a GitHub release.
+# The tag (v<versionName>) is derived automatically from app/build.gradle.kts.
+on:
+  workflow_dispatch:
+    inputs:
+      changelog:
+        description: "Change log (Markdown)"
+        required: true
+        type: textarea
+      prerelease:
+        description: "Pre-release"
+        type: boolean
+        default: false
+
+jobs:
+  release:
+    # Only the repository owner can release, and only from main. Fork
+    # contributors and other write-access users are blocked here even if
+    # they manage to dispatch the workflow.
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # GitHub runners preinstall the Android SDK; install only what this
+      # project needs (compileSdk 37.1). (android-actions/setup-android@v3
+      # currently fails on current runners: it runs `sdkmanager tools`, and
+      # that legacy package no longer exists in recent cmdline-tools.)
+      - name: Accept licenses and install SDK packages
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platform-tools" "build-tools;37.0.0"
+          "$SDKMANAGER" "platforms;android-37.1" || "$SDKMANAGER" "platforms;android-37"
+
+      - name: Read version from Gradle and derive tag
+        id: version
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          VERSION=$(awk '/^[[:space:]]*versionName[[:space:]]*=/{match($0,/"[^"]+"/); if(RLENGTH){print substr($0,RSTART+1,RLENGTH-2); exit}}' app/build.gradle.kts)
+          [ -n "$VERSION" ] || { echo "versionName not found in app/build.gradle.kts"; exit 1; }
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Bump versionName in app/build.gradle.kts first."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: "${{ secrets.KEYSTORE_BASE64 }}"
+        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/brodue-release.jks"
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PATH: "${{ runner.temp }}/brodue-release.jks"
+          KEY_STORE_PASSWORD: "${{ secrets.KEY_STORE_PASSWORD }}"
+          KEY_ALIAS: "${{ secrets.KEY_ALIAS }}"
+          KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}"
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          TAG: "${{ steps.version.outputs.tag }}"
+          NOTES: "${{ inputs.changelog }}"
+          PRE: "${{ inputs.prerelease }}"
+        run: |
+          # Normalize line breaks (dispatch inputs can arrive flattened to one
+          # line): restore breaks before ### headings and numbered items.
+          python3 -c "import os,re; t=os.environ['NOTES']; t=re.sub(r'\s+(###\s)', r'\n\n\1', t); t=re.sub(r'\s+(\d+\.\s+\*\*)', r'\n\1', t); open('notes.md','w').write(t.strip()+'\n')"
+          cp app/build/outputs/apk/release/app-release.apk "BroDue_${TAG}.apk"
+          args=""; [ "$PRE" = "true" ] && args="--prerelease"
+          gh release create "$TAG" "BroDue_${TAG}.apk" \
+            --target main --title "BroDue $TAG" --notes-file notes.md $args

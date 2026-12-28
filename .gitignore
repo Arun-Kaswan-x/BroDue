@@ -1,0 +1,44 @@
+# Git repository metadata (local only, never commit)
+.git/
+
+# Gradle and build outputs
+.gradle/
+build/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+app/release/
+
+# Android Studio / IDE
+.idea/
+*.iml
+
+# Local machine configuration (never commit)
+local.properties
+
+# Keystores and secrets (never commit)
+*.jks
+*.keystore
+key.properties
+google-services.json
+.env
+.env.*
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Logs and misc
+*.log
+hs_err_pid*.log
+*.hprof
+
+# Python (icon generator scripts)
+__pycache__/
+*.pyc
+
+# Extra
+.extra

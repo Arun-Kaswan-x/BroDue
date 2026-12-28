@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.BroDue" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/window_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <!-- Same as the Light (white) theme page background (groupedBackground/surfaceContainer). -->
+    <color name="window_bg">#F2F2F7</color>
+</resources>

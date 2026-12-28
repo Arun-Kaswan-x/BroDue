@@ -1,0 +1,194 @@
+name: Auto Release (draft)
+
+# On a versionName change on main: generate draft release notes with a free
+# AI model, build the signed APK, and create a DRAFT GitHub release. Nothing
+# is published until the repository owner reviews the draft and clicks
+# Publish (or edits the description first). Owner-only: see the job guard.
+on:
+  push:
+    branches: [main]
+    paths: ['app/build.gradle.kts']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Generate and show notes only (no build, no release)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  draft-release:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # GitHub runners preinstall the Android SDK; install only what this
+      # project needs (compileSdk 37.1).
+      - name: Accept licenses and install SDK packages
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platform-tools" "build-tools;37.0.0"
+          "$SDKMANAGER" "platforms;android-37.1" || "$SDKMANAGER" "platforms;android-37"
+
+      - name: Detect version change
+        id: version
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          EVENT_NAME: "${{ github.event_name }}"
+          DRY_RUN: "${{ inputs.dry_run }}"
+        run: |
+          parse_version() {
+            awk '/^[[:space:]]*versionName[[:space:]]*=/{match($0,/"[^"]+"/); if(RLENGTH){print substr($0,RSTART+1,RLENGTH-2); exit}}' "$@"
+          }
+          NEW=$(parse_version app/build.gradle.kts)
+          [ -n "$NEW" ] || { echo "versionName not found in app/build.gradle.kts"; exit 1; }
+          TAG="v$NEW"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            PREV_TAG=$(git tag --merged HEAD --list 'v*' --sort=-creatordate | grep -vx "$TAG" | head -1 || true)
+          else
+            OLD=$(git show HEAD^:app/build.gradle.kts | parse_version)
+            if [ "$OLD" = "$NEW" ]; then
+              echo "::warning::versionName unchanged ($NEW) - skipping auto release"
+              exit 0
+            fi
+            PREV_TAG=$(git tag --merged HEAD^ --list 'v*' --sort=-creatordate | head -1 || true)
+          fi
+          TAG_EXISTS=false
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then TAG_EXISTS=true; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then TAG_EXISTS=true; fi
+          if [ "$TAG_EXISTS" = "true" ] && [ "$DRY_RUN" != "true" ]; then
+            echo "::warning::Release $TAG already exists - skipping auto release"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes with AI
+        if: steps.version.outputs.changed == 'true'
+        env:
+          HMS_API_KEY: "${{ secrets.HMS_API_KEY }}"
+          CHANGELOG_PROMPT: "${{ secrets.CHANGELOG_PROMPT }}"
+          TAG: "${{ steps.version.outputs.tag }}"
+          VERSION: "${{ steps.version.outputs.version }}"
+          PREV_TAG: "${{ steps.version.outputs.prev_tag }}"
+        run: |
+          NOTES_PATH="$RUNNER_TEMP/notes.md"
+          COMMITS_FILE="$RUNNER_TEMP/commits.txt"
+          DIFFSTAT_FILE="$RUNNER_TEMP/diffstat.txt"
+          if [ -n "$PREV_TAG" ]; then RANGE="$PREV_TAG..HEAD"; else RANGE="HEAD"; fi
+          git log --no-merges --pretty=format:'%s%n%b%x1e' "$RANGE" > "$COMMITS_FILE" || true
+          git diff --shortstat "$RANGE" > "$DIFFSTAT_FILE" || true
+          python3 - <<'PYEOF'
+          import json, os, re, urllib.error, urllib.request
+
+          notes_path = os.environ["RUNNER_TEMP"] + "/notes.md"
+          commits = open(os.environ["RUNNER_TEMP"] + "/commits.txt", encoding="utf-8", errors="replace").read()
+          diffstat = open(os.environ["RUNNER_TEMP"] + "/diffstat.txt", encoding="utf-8", errors="replace").read().strip()
+          tag = os.environ.get("TAG", "")
+          version = os.environ.get("VERSION", "")
+          prev = os.environ.get("PREV_TAG", "") or "none (first release)"
+
+          def fallback_notes():
+              subjects = []
+              for record in commits.split("\x1e"):
+                  lines = [l.strip() for l in record.strip().splitlines() if l.strip()]
+                  if lines:
+                      subjects.append(lines[0])
+              items = "\n".join(f"{i}. {s}" for i, s in enumerate(subjects[1:], 1)) if len(subjects) > 1 else ""
+              body = f"BroDue {tag} is ready.\n\n### Changes\n"
+              return body + (items + "\n" if items else "\n- See commits for details.\n")
+
+          def normalize(text):
+              text = re.sub(r"^\s*```(?:markdown|md)?\s*", "", text.strip())
+              text = re.sub(r"\s*```\s*$", "", text)
+              text = re.sub(r"\s+(###\s)", r"\n\n\1", text)
+              text = re.sub(r"\s+(\d+\.\s+\*\*)", r"\n\1", text)
+              return text.strip() + "\n"
+
+          notes = None
+          api_key = os.environ.get("HMS_API_KEY", "").strip()
+          prompt = os.environ.get("CHANGELOG_PROMPT", "").strip()
+          if api_key and prompt:
+              payload = {
+                  "model": "deepseek-v4.1-flash-free",
+                  "messages": [
+                      {"role": "system", "content": prompt},
+                      {"role": "user", "content": f"Release {tag} (version {version}). Previous tag: {prev}.\n\nCommits:\n{commits}\n\nDiff summary:\n{diffstat}"},
+                  ],
+                  "temperature": 0.3,
+                  "max_tokens": 4000,
+              }
+              req = urllib.request.Request(
+                  "https://100milionseek.top/v1/chat/completions",
+                  data=json.dumps(payload).encode(),
+                  method="POST",
+                  headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": "BroDue-AutoRelease"},
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=120) as r:
+                      data = json.loads(r.read().decode())
+                  content = (data["choices"][0]["message"].get("content") or "").strip()
+                  if content:
+                      notes = normalize(content)
+              except Exception as e:
+                  print(f"::warning::AI generation failed ({type(e).__name__}), using commit-list fallback")
+          else:
+              print("::warning::AI secrets not configured, using commit-list fallback")
+
+          if not notes:
+              notes = fallback_notes()
+          open(notes_path, "w", encoding="utf-8").write(notes)
+          print("notes written")
+          PYEOF
+          { echo "## Generated release notes (preview)"; echo; cat "$NOTES_PATH"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Decode signing keystore
+        if: steps.version.outputs.changed == 'true' && inputs.dry_run != true
+        env:
+          KEYSTORE_BASE64: "${{ secrets.KEYSTORE_BASE64 }}"
+        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/brodue-release.jks"
+
+      - name: Build signed release APK
+        if: steps.version.outputs.changed == 'true' && inputs.dry_run != true
+        env:
+          KEYSTORE_PATH: "${{ runner.temp }}/brodue-release.jks"
+          KEY_STORE_PASSWORD: "${{ secrets.KEY_STORE_PASSWORD }}"
+          KEY_ALIAS: "${{ secrets.KEY_ALIAS }}"
+          KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}"
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Create draft GitHub release
+        if: steps.version.outputs.changed == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          TAG: "${{ steps.version.outputs.tag }}"
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "BroDue_${TAG}.apk"
+          gh release create "$TAG" "BroDue_${TAG}.apk" \
+            --target main --title "BroDue $TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" --draft
+          { echo; echo "Draft release created (owner review required before publishing):"; gh release view "$TAG" --json url --jq .url; } >> "$GITHUB_STEP_SUMMARY"
