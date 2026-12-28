@@ -66,6 +66,11 @@ jobs:
           KEYSTORE_BASE64: "${{ secrets.KEYSTORE_BASE64 }}"
         run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/brodue-release.jks"
 
+      - name: Decode google services config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: "${{ secrets.GOOGLE_SERVICES_JSON }}"
+        run: echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+
       - name: Build signed release APK
         env:
           KEYSTORE_PATH: "${{ runner.temp }}/brodue-release.jks"
