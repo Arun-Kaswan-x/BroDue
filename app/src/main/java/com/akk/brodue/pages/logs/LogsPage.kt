@@ -46,6 +46,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
@@ -53,7 +56,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.akk.brodue.auth.rememberAccount
 import com.akk.brodue.common.AutoUnfocusOnPageChange
+import com.akk.brodue.common.loadCachedBitmap
 import com.akk.brodue.common.pushOnce
 import com.akk.brodue.common.SearchAutoFocusScript
 import com.akk.brodue.common.BroDueSheet
@@ -158,6 +163,15 @@ fun LogsPage(
     val palette = LocalIosPalette.current
     val receiveColor = palette.green
     val sendColor = palette.red
+
+    // Signed in account for the header profile avatar; the photo loads
+    // through the same cache as changelog images.
+    val account = rememberAccount()
+    var accountPhoto by remember(account?.photoUrl) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(account?.photoUrl) {
+        val url = account?.photoUrl
+        accountPhoto = if (url.isNullOrBlank()) null else loadCachedBitmap(context, url)
+    }
 
     var refreshKey by remember { mutableIntStateOf(0) }
     // All entries from unarchived people together, newest filled time first.
@@ -435,16 +449,44 @@ fun LogsPage(
                 }
                 MochiBarGroupItem(
                     onClick = { nav?.pushOnce(BroDueRoutes.Settings) },
-                    modifier = Modifier.semantics { contentDescription = "Settings" },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (account != null) "Account" else "Settings"
+                    },
                     navId = "logs.trailing.settings",
                     contentKey = "settings",
                 ) {
-                    Image(
-                        imageVector = IonIcons.SettingsOutline,
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(LocalContentColor.current),
-                        modifier = Modifier.size(20.9.dp),
-                    )
+                    if (account != null) {
+                        // Signed in: profile avatar in place of the gear. It still
+                        // opens Settings (account and sign out live there) and
+                        // keeps the same nav id so the shared-bar morph is unchanged.
+                        val initials = account.name?.trim()?.takeIf { it.isNotBlank() }
+                            ?.split(Regex("\\s+"))
+                            ?.filter { it.isNotEmpty() }
+                            ?.take(2)
+                            ?.joinToString("") { it.first().uppercase() }
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: account.email?.trim()?.firstOrNull()?.let { "${it.uppercase()}" }
+                            ?: "?"
+                        if (accountPhoto != null) {
+                            MochiAvatar(size = 28.dp) {
+                                Image(
+                                    painter = BitmapPainter(accountPhoto!!),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        } else {
+                            MochiAvatar(initials = initials, size = 28.dp)
+                        }
+                    } else {
+                        Image(
+                            imageVector = IonIcons.SettingsOutline,
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(LocalContentColor.current),
+                            modifier = Modifier.size(20.9.dp),
+                        )
+                    }
                 }
             }
         },

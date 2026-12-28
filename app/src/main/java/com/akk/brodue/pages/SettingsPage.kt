@@ -137,6 +137,10 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiDropdown
 import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiDialogDefaults
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiItem
@@ -323,6 +327,7 @@ fun SettingsPage(
     var showRestoreChoice by remember { mutableStateOf(false) }
 
     var showProgressiveBlurBeta by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
     var topBarBeforeBeta by remember { mutableStateOf<MochiTopBarStyle?>(null) }
     var currencyExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -485,6 +490,34 @@ fun SettingsPage(
         },
     )
 
+    // Sign out confirmation, hold-to-confirm like the delete dialogs.
+    MochiDialog(
+        visible = showSignOutDialog,
+        onDismissRequest = { showSignOutDialog = false },
+        title = "Sign out?",
+        message = "You will sign out of your Google account in BroDue. Your local data stays on this device, and you can sign in again any time.",
+        colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+        actions = persistentListOf(
+            MochiDialogAction(
+                label = "Cancel",
+                role = MochiDialogActionRole.Cancel,
+                onClick = { showSignOutDialog = false },
+            ),
+            MochiDialogAction(
+                label = "Sign out",
+                role = MochiDialogActionRole.Destructive,
+                holdToConfirm = true,
+                onClick = {
+                    showSignOutDialog = false
+                    backupScope.launch {
+                        AuthManager.signOut(context)
+                        backupToast.show(title = "Signed out", durationMillis = 3500)
+                    }
+                },
+            ),
+        ),
+    )
+
     Box(modifier = modifier.fillMaxSize()) {
     // Gated keyboard: scrolling must not dismiss the keyboard while searching.
     com.akk.brodue.common.SearchKeyboardState.blockScrollHides = query.isNotEmpty()
@@ -602,12 +635,7 @@ fun SettingsPage(
                           title = "Sign out",
                           leadingStyle = MochiListLeadingStyle.Tile,
                           leading = { settingsIonIconTile(IonIcons.Close) },
-                          onClick = {
-                              backupScope.launch {
-                                  AuthManager.signOut(context)
-                                  backupToast.show(title = "Signed out", durationMillis = 3500)
-                              }
-                          },
+                          onClick = { showSignOutDialog = true },
                       )
                     }
                   }
