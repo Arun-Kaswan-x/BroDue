@@ -89,6 +89,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.akk.brodue.auth.GoogleSignInButton
+import com.akk.brodue.auth.rememberAccount
 import com.akk.brodue.common.BetaDialog
 import com.akk.brodue.theme.ThemeSetting
 import kotlin.math.abs
@@ -830,6 +832,7 @@ private fun DonePage(
     }
     val cs = MochiTheme.colorScheme
     val ts = MochiTheme.textStyles
+    val account = rememberAccount()
     CenteredPage {
         val path = remember { Path() }
         val part = remember { Path() }
@@ -881,6 +884,29 @@ private fun DonePage(
             color = cs.onSurfaceVariant,
             modifier = Modifier.rise(t, 3),
         )
+        Spacer(Modifier.height(20.dp))
+        if (account == null) {
+            // Sign-in stays optional here; Get started works either way.
+            Column(
+                Modifier.fillMaxWidth().rise(t, 4),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                GoogleSignInButton(Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Optional. You can sign in later in Settings.",
+                    style = ts.footnote.copy(textAlign = TextAlign.Center),
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        } else {
+            Text(
+                "Signed in as ${account.email ?: account.name ?: "Google account"}",
+                style = ts.bodyMedium.emphasized().copy(textAlign = TextAlign.Center),
+                color = cs.primary,
+                modifier = Modifier.rise(t, 4),
+            )
+        }
     }
 }
 

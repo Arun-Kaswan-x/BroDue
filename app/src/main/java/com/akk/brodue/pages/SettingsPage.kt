@@ -73,6 +73,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.akk.brodue.data.AppearanceStore
+import com.akk.brodue.auth.AuthManager
+import com.akk.brodue.auth.GoogleSignInButton
+import com.akk.brodue.auth.rememberAccount
 import com.akk.brodue.common.BetaDialog
 import com.akk.brodue.common.RestoreChoiceDialog
 import com.akk.brodue.common.InfoPopoverButton
@@ -396,6 +399,9 @@ fun SettingsPage(
         listOf("₹", "$", "€", "£", "¥", "₽", "₩", "₺", "₱", "₫")
     }
     val settings = listOf(
+        "Google account" to "Account",
+        "Continue with Google" to "Account",
+        "Sign out" to "Account",
         "Theme" to "Appearance",
         "Amoled Black" to "Appearance",
         "Predictive Back" to "Appearance",
@@ -548,6 +554,66 @@ fun SettingsPage(
         } else {
           // Only emit sections that have matches (like the demo's groupedRows):
           // empty sections would otherwise occupy lazy slots and push results down.
+          if (shown.any { it.second == "Account" }) {
+            item(key = "section-account") {
+                MochiListSection(header = if (trimmed.isEmpty()) "Account" else null) {
+                  val account = rememberAccount()
+                  var accountPhoto by remember(account?.photoUrl) {
+                      mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+                  }
+                  LaunchedEffect(account?.photoUrl) {
+                      val url = account?.photoUrl
+                      accountPhoto = if (url.isNullOrBlank()) null else loadCachedBitmap(context, url)
+                  }
+                  if (account == null) {
+                    if (isShown("Google account") || isShown("Continue with Google")) {
+                      AutoWrapRow(
+                          title = "Google account",
+                          subtitle = "Optional. One sign-in for BroDue cloud features when they arrive.",
+                          leadingIcon = { settingsIonIconTile(IonIcons.PersonCircleOutline) },
+                          infoDescription = "Sign in once with Google. The app keeps working offline without an account, and local data stays on this device.",
+                          control = { GoogleSignInButton() },
+                      )
+                    }
+                  } else {
+                    if (isShown("Google account")) {
+                      MochiListRow(
+                          title = account.name?.takeIf { it.isNotBlank() } ?: "Google account",
+                          subtitle = account.email ?: "Signed in with Google",
+                          leadingStyle = MochiListLeadingStyle.Tile,
+                          leading = {
+                              if (accountPhoto != null) {
+                                  Image(
+                                      painter = BitmapPainter(accountPhoto!!),
+                                      contentDescription = null,
+                                      contentScale = ContentScale.Crop,
+                                      modifier = Modifier
+                                          .size(MochiListDefaults.LeadingSize)
+                                          .clip(MochiRoundedRectangle(MochiListDefaults.LeadingCorner)),
+                                  )
+                              } else {
+                                  settingsIonIconTile(IonIcons.Person)
+                              }
+                          },
+                      )
+                    }
+                    if (isShown("Sign out")) {
+                      MochiListRow(
+                          title = "Sign out",
+                          leadingStyle = MochiListLeadingStyle.Tile,
+                          leading = { settingsIonIconTile(IonIcons.Close) },
+                          onClick = {
+                              backupScope.launch {
+                                  AuthManager.signOut(context)
+                                  backupToast.show(title = "Signed out", durationMillis = 3500)
+                              }
+                          },
+                      )
+                    }
+                  }
+                }
+              }
+            }
           if (shown.any { it.second == "Appearance" }) {
             item(key = "section-appearance") {
                 MochiListSection(header = if (trimmed.isEmpty()) "Appearance" else null) {
