@@ -285,8 +285,8 @@ private fun AutoWrapRow(
 fun SettingsPage(
     themeSetting: ThemeSetting,
     onThemeSettingChange: (ThemeSetting) -> Unit,
-    amoledBlack: Boolean = false,
-    onAmoledBlackChange: (Boolean) -> Unit = {},
+    pureBlackDark: Boolean? = null,
+    onPureBlackDarkChange: (Boolean) -> Unit = {},
     liquidGlass: Boolean = true,
     onLiquidGlassChange: (Boolean) -> Unit = {},
     predictiveBack: Boolean = true,
@@ -397,7 +397,7 @@ fun SettingsPage(
     }
     val settings = listOf(
         "Theme" to "Appearance",
-        "Amoled Black" to "Appearance",
+        "Pure black background" to "Appearance",
         "Predictive Back" to "Appearance",
         "Liquid Glass" to "Appearance",
         "Glass optics" to "Appearance",
@@ -551,11 +551,7 @@ fun SettingsPage(
           if (shown.any { it.second == "Appearance" }) {
             item(key = "section-appearance") {
                 MochiListSection(header = if (trimmed.isEmpty()) "Appearance" else null) {
-                  // Effective shade right now (Dark, or Follow System in
-                  // system dark mode): gates the Amoled Black row below.
-                  val effectiveDark = themeSetting == ThemeSetting.Dark ||
-                      (themeSetting == ThemeSetting.FollowSystem && isSystemInDarkTheme())
-                  if (isShown("Theme") || (effectiveDark && isShown("Amoled Black"))) {
+                  if (isShown("Theme") || isShown("Pure black background")) {
                     // Theme picker like onboarding: the same Auto/Light/Dark
                     // shade thumbs, written under the Theme text. Tapping
                     // applies immediately (default mochi reveal, skipped when
@@ -602,28 +598,30 @@ fun SettingsPage(
                                 }
                             }
                         }
-                        // Amoled Black under the three themes (no icon): only
-                        // when the effective theme is dark.
-                        if (effectiveDark && isShown("Amoled Black")) {
+                        // Pure black background under the three themes (no
+                        // icon), like the mochi demo toggle. Checked shows
+                        // the derived value (the iOS look defaults to pure
+                        // black) until the user toggles it explicitly.
+                        if (isShown("Pure black background")) {
                             // Same space above as the column's bottom padding
                             // below, so the row is evenly spaced.
                             Spacer(Modifier.height(MochiListDefaults.RowVerticalPadding))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "Amoled Black",
+                                    "Pure black background",
                                     style = MochiTheme.textStyles.subhead,
                                     color = MochiTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 InfoPopoverButton(
-                                    heading = "Amoled Black",
-                                    description = "Pure black background in Dark theme, saving battery on AMOLED screens.",
+                                    heading = "Pure black background",
+                                    description = "Use pure black page backgrounds in dark mode",
                                 )
                                 Spacer(Modifier.weight(1f))
                                 MochiSwitch(
-                                    checked = amoledBlack,
-                                    onCheckedChange = onAmoledBlackChange,
+                                    checked = pureBlackDark ?: true,
+                                    onCheckedChange = onPureBlackDarkChange,
                                     modifier = Modifier.scale(0.8f),
                                 )
                             }

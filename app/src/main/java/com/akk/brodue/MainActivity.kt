@@ -35,7 +35,6 @@ import com.akk.brodue.model.Person
 import com.akk.brodue.pages.OnboardingLayer
 import com.akk.brodue.pages.PersonPage
 import com.akk.brodue.pages.SettingsPage
-import com.akk.brodue.theme.AppTheme
 import com.akk.brodue.theme.BroDueTheme
 import com.akk.brodue.theme.ThemeSetting
 import ui.feice.mochi.effect.content.MochiThemeRevealHost
@@ -68,14 +67,14 @@ fun BroDueApp(modifier: Modifier = Modifier) {
     var themeSetting by remember {
         mutableStateOf(ThemeStore.load(context) ?: ThemeSetting.FollowSystem)
     }
-    var amoledBlack by remember { mutableStateOf(ThemeStore.loadAmoledBlack(context)) }
+    var pureBlackDark by remember { mutableStateOf(ThemeStore.loadPureBlackDark(context)) }
     val revealState = rememberMochiThemeRevealState()
     var liquidGlass by remember { mutableStateOf(LiquidGlassStore.load(context)) }
     var appearance by remember { mutableStateOf(AppearanceStore.load(context)) }
-    val appTheme = when (themeSetting) {
-        ThemeSetting.FollowSystem -> if (systemDark) AppTheme.Dark else AppTheme.Light
-        ThemeSetting.Light -> AppTheme.Light
-        ThemeSetting.Dark -> AppTheme.Dark
+    val isDark = when (themeSetting) {
+        ThemeSetting.FollowSystem -> systemDark
+        ThemeSetting.Light -> false
+        ThemeSetting.Dark -> true
     }
 
     fun applyThemeSetting(setting: ThemeSetting) {
@@ -195,11 +194,11 @@ fun BroDueApp(modifier: Modifier = Modifier) {
     MochiThemeRevealHost(state = revealState) {
         val nav = rememberMochiNavigator(BroDueRoutes.Home)
         BroDueTheme(
-            theme = appTheme,
+            isDark = isDark,
             liquidGlass = liquidGlass,
             frostedGlass = appearance.frostedGlass,
             topBarStyle = appearance.topBarStyle,
-            amoledBlack = amoledBlack,
+            pureBlackDark = pureBlackDark,
         ) {
             AutoUnfocusOnRootNavigation(nav)
             ProvideMochiOverscroll {
@@ -230,10 +229,10 @@ fun BroDueApp(modifier: Modifier = Modifier) {
                         BroDueRoutes.Settings -> SettingsPage(
                             themeSetting = themeSetting,
                             onThemeSettingChange = { setTheme(it) },
-                            amoledBlack = amoledBlack,
-                            onAmoledBlackChange = { enabled ->
-                                amoledBlack = enabled
-                                ThemeStore.saveAmoledBlack(context, enabled)
+                            pureBlackDark = pureBlackDark,
+                            onPureBlackDarkChange = { enabled ->
+                                pureBlackDark = enabled
+                                ThemeStore.savePureBlackDark(context, enabled)
                             },
                             liquidGlass = liquidGlass,
                             onLiquidGlassChange = { setLiquidGlass(it) },
