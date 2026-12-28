@@ -110,11 +110,12 @@ fun GoogleSignInButton(modifier: Modifier = Modifier) {
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
-                            imageVector = IonIcons.PersonCircleOutline,
+                            imageVector = IonIcons.LogoGoogle,
                             contentDescription = null,
                             colorFilter = ColorFilter.tint(on),
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(20.35.dp),
                         )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             "Continue with Google",
                             color = on,
