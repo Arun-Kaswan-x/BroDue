@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.akk.brodue.data.AppearanceStore
 import com.akk.brodue.auth.AuthManager
@@ -609,34 +610,56 @@ fun SettingsPage(
                       )
                     }
                   } else {
-                    if (isShown("Google account")) {
-                      MochiListRow(
-                          title = account.name?.takeIf { it.isNotBlank() } ?: "Google account",
-                          subtitle = account.email ?: "Signed in with Google",
-                          leadingStyle = MochiListLeadingStyle.Tile,
-                          leading = {
-                              if (accountPhoto != null) {
-                                  Image(
-                                      painter = BitmapPainter(accountPhoto!!),
-                                      contentDescription = null,
-                                      contentScale = ContentScale.Crop,
-                                      modifier = Modifier
-                                          .size(MochiListDefaults.LeadingSize)
-                                          .clip(MochiRoundedRectangle(MochiListDefaults.LeadingCorner)),
-                                  )
-                              } else {
-                                  settingsIonIconTile(IonIcons.Person)
-                              }
-                          },
-                      )
-                    }
-                    if (isShown("Sign out")) {
-                      MochiListRow(
-                          title = "Sign out",
-                          leadingStyle = MochiListLeadingStyle.Tile,
-                          leading = { settingsIonIconTile(IonIcons.Close) },
-                          onClick = { showSignOutDialog = true },
-                      )
+                    if (isShown("Google account") || isShown("Sign out")) {
+                      // Custom row (like the Theme row) so the name and email
+                      // stay on one line and ellipsize instead of wrapping.
+                      Row(
+                          modifier = Modifier
+                              .fillMaxWidth()
+                              .mochiListDivider(MochiListDefaults.RowPadding + MochiListDefaults.LeadingSize + MochiListDefaults.LeadingGap)
+                              .padding(horizontal = MochiListDefaults.RowPadding, vertical = MochiListDefaults.RowVerticalPadding),
+                          verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                          if (accountPhoto != null) {
+                              Image(
+                                  painter = BitmapPainter(accountPhoto!!),
+                                  contentDescription = null,
+                                  contentScale = ContentScale.Crop,
+                                  modifier = Modifier
+                                      .size(MochiListDefaults.LeadingSize)
+                                      .clip(MochiRoundedRectangle(MochiListDefaults.LeadingCorner)),
+                              )
+                          } else {
+                              settingsIonIconTile(IonIcons.Person)
+                          }
+                          Spacer(Modifier.width(MochiListDefaults.LeadingGap))
+                          Column(Modifier.weight(1f)) {
+                              Text(
+                                  text = account.name?.takeIf { it.isNotBlank() } ?: "Google account",
+                                  style = MochiTheme.textStyles.body,
+                                  color = MochiTheme.colorScheme.onSurface,
+                                  maxLines = 1,
+                                  overflow = TextOverflow.Ellipsis,
+                              )
+                              Text(
+                                  text = account.email ?: "Signed in with Google",
+                                  style = MochiTheme.textStyles.footnote,
+                                  color = MochiTheme.colorScheme.onSurfaceVariant,
+                                  maxLines = 1,
+                                  overflow = TextOverflow.Ellipsis,
+                              )
+                          }
+                          Spacer(Modifier.width(12.dp))
+                          MochiButton(
+                              onClick = { showSignOutDialog = true },
+                              modifier = Modifier.size(40.dp).semantics { contentDescription = "Sign out" },
+                              style = MochiButtonStyle.Tonal,
+                              minHeight = 0.dp,
+                              contentPadding = PaddingValues(0.dp),
+                          ) {
+                              MochiIonicon("log-out-outline", size = 20.dp)
+                          }
+                      }
                     }
                   }
                 }
