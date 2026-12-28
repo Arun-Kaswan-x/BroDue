@@ -71,8 +71,12 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.akk.brodue.data.AppearanceStore
+import com.akk.brodue.auth.AuthManager
+import com.akk.brodue.auth.GoogleSignInButton
+import com.akk.brodue.auth.rememberAccount
 import com.akk.brodue.common.BetaDialog
 import com.akk.brodue.common.RestoreChoiceDialog
 import com.akk.brodue.common.InfoPopoverButton
@@ -134,6 +138,10 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiDropdown
 import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiDialogDefaults
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiItem
@@ -320,6 +328,7 @@ fun SettingsPage(
     var showRestoreChoice by remember { mutableStateOf(false) }
 
     var showProgressiveBlurBeta by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
     var topBarBeforeBeta by remember { mutableStateOf<MochiTopBarStyle?>(null) }
     var currencyExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -396,6 +405,9 @@ fun SettingsPage(
         listOf("₹", "$", "€", "£", "¥", "₽", "₩", "₺", "₱", "₫")
     }
     val settings = listOf(
+        "Google account" to "Account",
+        "Continue with Google" to "Account",
+        "Sign out" to "Account",
         "Theme" to "Appearance",
         "Pure black background" to "Appearance",
         "Predictive Back" to "Appearance",
@@ -479,6 +491,34 @@ fun SettingsPage(
         },
     )
 
+    // Sign out confirmation, hold-to-confirm like the delete dialogs.
+    MochiDialog(
+        visible = showSignOutDialog,
+        onDismissRequest = { showSignOutDialog = false },
+        title = "Sign out?",
+        message = "You will sign out of your Google account in BroDue. Your local data stays on this device, and you can sign in again any time.",
+        colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+        actions = persistentListOf(
+            MochiDialogAction(
+                label = "Cancel",
+                role = MochiDialogActionRole.Cancel,
+                onClick = { showSignOutDialog = false },
+            ),
+            MochiDialogAction(
+                label = "Sign out",
+                role = MochiDialogActionRole.Destructive,
+                holdToConfirm = true,
+                onClick = {
+                    showSignOutDialog = false
+                    backupScope.launch {
+                        AuthManager.signOut(context)
+                        backupToast.show(title = "Signed out", durationMillis = 3500)
+                    }
+                },
+            ),
+        ),
+    )
+
     Box(modifier = modifier.fillMaxSize()) {
     // Gated keyboard: scrolling must not dismiss the keyboard while searching.
     com.akk.brodue.common.SearchKeyboardState.blockScrollHides = query.isNotEmpty()
@@ -548,6 +588,83 @@ fun SettingsPage(
         } else {
           // Only emit sections that have matches (like the demo's groupedRows):
           // empty sections would otherwise occupy lazy slots and push results down.
+          if (shown.any { it.second == "Account" }) {
+            item(key = "section-account") {
+                MochiListSection(header = if (trimmed.isEmpty()) "Account" else null) {
+                  val account = rememberAccount()
+                  var accountPhoto by remember(account?.photoUrl) {
+                      mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+                  }
+                  LaunchedEffect(account?.photoUrl) {
+                      val url = account?.photoUrl
+                      accountPhoto = if (url.isNullOrBlank()) null else loadCachedBitmap(context, url)
+                  }
+                  if (account == null) {
+                    if (isShown("Google account") || isShown("Continue with Google")) {
+                      AutoWrapRow(
+                          title = "Google account",
+                          subtitle = "Optional. One sign-in for BroDue cloud features when they arrive.",
+                          leadingIcon = { settingsIonIconTile(IonIcons.PersonCircleOutline) },
+                          infoDescription = "Sign in once with Google. The app keeps working offline without an account, and local data stays on this device.",
+                          control = { GoogleSignInButton() },
+                      )
+                    }
+                  } else {
+                    if (isShown("Google account") || isShown("Sign out")) {
+                      // Custom row (like the Theme row) so the name and email
+                      // stay on one line and ellipsize instead of wrapping.
+                      Row(
+                          modifier = Modifier
+                              .fillMaxWidth()
+                              .mochiListDivider(MochiListDefaults.RowPadding + MochiListDefaults.LeadingSize + MochiListDefaults.LeadingGap)
+                              .padding(horizontal = MochiListDefaults.RowPadding, vertical = MochiListDefaults.RowVerticalPadding),
+                          verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                          if (accountPhoto != null) {
+                              Image(
+                                  painter = BitmapPainter(accountPhoto!!),
+                                  contentDescription = null,
+                                  contentScale = ContentScale.Crop,
+                                  modifier = Modifier
+                                      .size(MochiListDefaults.LeadingSize)
+                                      .clip(MochiRoundedRectangle(MochiListDefaults.LeadingCorner)),
+                              )
+                          } else {
+                              settingsIonIconTile(IonIcons.Person)
+                          }
+                          Spacer(Modifier.width(MochiListDefaults.LeadingGap))
+                          Column(Modifier.weight(1f)) {
+                              Text(
+                                  text = account.name?.takeIf { it.isNotBlank() } ?: "Google account",
+                                  style = MochiTheme.textStyles.body,
+                                  color = MochiTheme.colorScheme.onSurface,
+                                  maxLines = 1,
+                                  overflow = TextOverflow.Ellipsis,
+                              )
+                              Text(
+                                  text = account.email ?: "Signed in with Google",
+                                  style = MochiTheme.textStyles.footnote,
+                                  color = MochiTheme.colorScheme.onSurfaceVariant,
+                                  maxLines = 1,
+                                  overflow = TextOverflow.Ellipsis,
+                              )
+                          }
+                          Spacer(Modifier.width(12.dp))
+                          MochiButton(
+                              onClick = { showSignOutDialog = true },
+                              modifier = Modifier.size(40.dp).semantics { contentDescription = "Sign out" },
+                              style = MochiButtonStyle.Tonal,
+                              minHeight = 0.dp,
+                              contentPadding = PaddingValues(0.dp),
+                          ) {
+                              MochiIonicon("log-out-outline", size = 20.dp)
+                          }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           if (shown.any { it.second == "Appearance" }) {
             item(key = "section-appearance") {
                 MochiListSection(header = if (trimmed.isEmpty()) "Appearance" else null) {

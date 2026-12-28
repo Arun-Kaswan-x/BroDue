@@ -3224,6 +3224,51 @@ object IonIcons {
             }
             .build()
     }
+    val LogoGoogle: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "LogoGoogle",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        )
+            .apply {
+          path(
+            fill = SolidColor(Color.Black),
+            fillAlpha = 1f,
+            stroke = null,
+            strokeAlpha = 1f,
+            strokeLineWidth = 1f,
+            strokeLineCap = StrokeCap.Butt,
+            strokeLineJoin = StrokeJoin.Bevel,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(473.16f, 221.48f)
+            lineTo(470.9f, 211.89f)
+            horizontalLineTo(262.46f)
+            verticalLineTo(300.11f)
+            horizontalLineTo(387.0f)
+            curveTo(374.07f, 361.51f, 314.07f, 393.83f, 265.06f, 393.83f)
+            curveTo(229.4f, 393.83f, 191.81f, 378.83f, 166.93f, 354.72f)
+            arcTo(140.08f, 140.08f, 0.0f, false, true, 125.13f, 255.84f)
+            curveTo(125.13f, 218.68f, 141.83f, 181.51f, 166.13f, 157.06f)
+            curveTo(190.43f, 132.61f, 227.13f, 118.93f, 263.62f, 118.93f)
+            curveTo(305.41f, 118.93f, 335.36f, 141.12f, 346.56f, 151.24f)
+            lineTo(409.25f, 88.88f)
+            curveTo(390.86f, 72.72f, 340.34f, 32.0f, 261.6f, 32.0f)
+            curveTo(200.85f, 32.0f, 142.6f, 55.27f, 100.02f, 97.71f)
+            curveTo(58.0f, 139.5f, 36.25f, 199.93f, 36.25f, 256.0f)
+            curveTo(36.25f, 312.07f, 56.83f, 369.48f, 97.55f, 411.6f)
+            curveTo(141.06f, 456.52f, 202.68f, 480.0f, 266.13f, 480.0f)
+            curveTo(323.86f, 480.0f, 378.58f, 457.38f, 417.58f, 416.34f)
+            curveTo(455.92f, 375.94f, 475.75f, 320.04f, 475.75f, 261.44f)
+            curveTo(475.75f, 236.77f, 473.27f, 222.12f, 473.16f, 221.48f)
+            close()
+          }
+            }
+            .build()
+    }
     val LogoGithub: ImageVector by lazy {
         ImageVector.Builder(
             name = "LogoGithub",
