@@ -26,7 +26,7 @@ The UI is built entirely with Jetpack Compose using the
 - **Export** — share or download a person's statement as PDF or JPG.
 - **Backup & restore** — manual `.brodue` backups, automatic backups on a
   schedule, merge or replace restore.
-- **Appearance** — Light / Dark / Follow System themes, AMOLED pure-black
+- **Appearance** — Light / Dark / Follow System themes, pure black background
   option, liquid glass, glass optics, and top bar styles.
 - **First-run onboarding** — a short mandatory setup for theme and currency.
 
@@ -58,7 +58,7 @@ version suffix, so they can be installed alongside a release build.
 | Kotlin | 2.5.0 |
 | Android Gradle Plugin | 9.5.3 |
 | Jetpack Compose (BOM) | 2026.12.00 |
-| mochi-compose | 0.7.0 |
+| mochi-compose | 0.8.5 |
 | AndroidX Core / Activity Compose | 1.20.0 / 1.13.1 |
 
 ## Project structure
