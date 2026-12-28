@@ -60,6 +60,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -143,8 +144,6 @@ import ui.feice.mochi.basic.MochiOpenMode
 import ui.feice.mochi.basic.MochiTrigger
 import ui.feice.mochi.basic.MochiSearchToolbar
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
-import ui.feice.mochi.effect.glass.mochiBackdropSource
-import ui.feice.mochi.effect.glass.rememberMochiBarBackdrop
 import ui.feice.mochi.basic.MochiSelectFrame
 import ui.feice.mochi.basic.MochiSelectionCheck
 import ui.feice.mochi.basic.MochiSwitch
@@ -335,10 +334,9 @@ fun SettingsPage(
             developerAvatar = loadCachedBitmap(context, developerAvatarUrl)
         }
     }
-    // Glass backdrop for the bottom search toolbar (same pattern as the tab
-    // bar): the page scaffold is recorded below so the toolbar renders liquid
-    // glass like the demo, instead of the solid fallback.
-    val settingsBackdrop = rememberMochiBarBackdrop(MochiDefaults.groupedBackground())
+    // The scaffold's own top-bar backdrop, captured in its actions below so
+    // the bottom search toolbar reuses the same recording (no second capture).
+    var scaffoldBackdrop by remember { mutableStateOf<ui.feice.mochi.effect.glass.MochiBackdrop?>(null) }
     val currentVersion = BuildConfig.VERSION_NAME
 
     fun applyRestore(json: String, fileName: String, mode: BackupStore.RestoreMode) {
@@ -491,10 +489,11 @@ fun SettingsPage(
     CompositionLocalProvider(LocalSoftwareKeyboardController provides gatedKeyboard) {
     MochiLazyCompactTitleScaffold(
         title = "Settings",
-        // Recorded as the glass backdrop sampled by the bottom search toolbar.
-        modifier = Modifier.fillMaxSize().mochiBackdropSource(settingsBackdrop),
+        modifier = Modifier.fillMaxSize(),
         navigationIcon = { MochiBackButton() },
         actions = {
+            val currentBackdrop = LocalMochiBackdrop.current
+            SideEffect { scaffoldBackdrop = currentBackdrop }
             // GitHub button in the header: opens the latest release page
             // (the changelog) on GitHub.
             MochiBarIconButton(
@@ -1146,7 +1145,7 @@ fun SettingsPage(
     // hides while searching). Declared before the toast/lightbox overlays so
     // those open above it. The backdrop local makes it liquid glass (when app
     // glass is on) exactly like the demo's Toolbar page stage.
-    CompositionLocalProvider(LocalMochiBackdrop provides settingsBackdrop) {
+    CompositionLocalProvider(LocalMochiBackdrop provides scaffoldBackdrop) {
         // Single MochiSearchToolbar call like the demo: its default insets
         // (navigation bars + IME) lift it with the keyboard automatically.
         // The empty trailing slot only selects the demo's full 44dp pill
