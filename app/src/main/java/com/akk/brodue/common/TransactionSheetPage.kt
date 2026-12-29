@@ -232,14 +232,17 @@ fun TransactionSheetPage(
                     // Icon button <=> Save: width and background morph together with the content (MochiBlurCrossfade interpolates old/new sizes).
                     MochiBlurCrossfade(readOnly, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { locked ->
                         if (locked) {
-                            MochiBarIconButton(
-                                onClick = { onEdit?.invoke() },
-                                enabled = onEdit != null,
-                                modifier = Modifier.semantics { contentDescription = "Edit" },
-                                navId = "edit",
-                                contentKey = "create",
-                            ) {
-                                MochiIonicon("create")
+                            // No Edit affordance at all when this user cannot
+                            // edit the entry (viewer / other writer's entry).
+                            if (onEdit != null) {
+                                MochiBarIconButton(
+                                    onClick = { onEdit.invoke() },
+                                    modifier = Modifier.semantics { contentDescription = "Edit" },
+                                    navId = "edit",
+                                    contentKey = "create",
+                                ) {
+                                    MochiIonicon("create")
+                                }
                             }
                         } else if (saving) {
                             // Loading state (synced save in flight): disabled pill

@@ -66,6 +66,7 @@ object BackupStore {
                 txArray.put(
                     JSONObject().apply {
                         put("id", tx.id)
+                        put("createdBy", tx.createdBy)
                         put("type", tx.type)
                         put("amount", tx.amount)
                         put("note", tx.note)
@@ -332,6 +333,7 @@ object BackupStore {
                             category = obj.optString("category"),
                             categoryIcon = obj.optString("categoryIcon"),
                             id = obj.optString("id", ""),
+                            createdBy = obj.optString("createdBy", ""),
                         )
                     }
                 }

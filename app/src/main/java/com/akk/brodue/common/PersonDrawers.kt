@@ -73,6 +73,7 @@ import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.pages.currencyItem
 import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
+import com.akk.brodue.model.isSyncOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -1478,6 +1479,8 @@ internal fun PersonInfoContent(
                             },
                             actions = {
                                 // Edit button like the entry drawer's: create icon only.
+                                // Owner-only on synced persons (viewers/writers don't see it).
+                                if (person.isSyncOwner) {
                                 MochiBarIconButton(
                                     onClick = {
                                         editName = person.name
@@ -1492,6 +1495,7 @@ internal fun PersonInfoContent(
                                     contentKey = "create",
                                 ) {
                                     MochiIonicon("create")
+                                }
                                 }
                             },
                         )
@@ -1719,6 +1723,7 @@ internal fun PersonInfoContent(
             // Archive: single tap opens the confirmation popup (same as Home's).
             // Only sets the archived flag (person hidden from Home main list, kept
             // under Archived); no data is deleted.
+            if (person.isSyncOwner) {
             var showArchiveConfirm by remember { mutableStateOf(false) }
             MochiButton(
                 onClick = {
@@ -1777,6 +1782,7 @@ internal fun PersonInfoContent(
                         ),
                     ),
                 )
+            }
             }
         }
                     }

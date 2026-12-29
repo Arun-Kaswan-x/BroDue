@@ -310,6 +310,7 @@ object SyncManager {
                     category = e.optString("category"),
                     categoryIcon = e.optString("categoryIcon"),
                     id = e.optString("id"),
+                    createdBy = e.optString("createdBy"),
                 )
             }.also { allEntries.addAll(it) }
             finalCursor = json.optLong("cursor", since)
@@ -410,6 +411,7 @@ object SyncManager {
                             category = e.optString("category"),
                             categoryIcon = e.optString("categoryIcon"),
                             id = entryId,
+                            createdBy = e.optString("createdBy"),
                         ),
                     )
                 } else {

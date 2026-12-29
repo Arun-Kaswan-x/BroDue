@@ -129,12 +129,14 @@ import com.akk.brodue.data.CategoryStore
 import com.akk.brodue.data.Transaction
 import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.TransactionStore
+import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.Uuid7
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.canAddEntries
+import com.akk.brodue.model.canEditEntry
 import com.akk.brodue.model.key
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListCard
@@ -337,6 +339,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     val allCategories = orderedCategories(defaultCategories, customCategories, categoryOrder)
     val visibleCategories = allCategories.filterNot { it.name in hiddenCategories }
     val personKey = person?.key ?: ""
+    val currentUid = AuthManager.currentAccount()?.uid
     val personListState = rememberLazyListState()
     var transactions by remember(personKey, context) { mutableStateOf(TransactionStore.load(context, personKey)) }
     val netBalance = transactions.sumOf { tx ->
@@ -497,6 +500,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             category = selectedCategory?.name.orEmpty(),
             categoryIcon = selectedCategory?.icon.orEmpty(),
             id = Uuid7.newId(),
+            createdBy = AuthManager.currentAccount()?.uid.orEmpty(),
         )
         saveSyncedEntry(updated, applyLocal = {
             transactions = transactions + updated
@@ -579,6 +583,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             categoryIcon = entryCategory?.icon.orEmpty(),
             // Stable identity: edits keep the entry's id, new entries mint one.
             id = editingTransaction?.id?.takeIf { it.isNotBlank() } ?: Uuid7.newId(),
+            createdBy = editingTransaction?.createdBy?.takeIf { it.isNotBlank() }
+                ?: AuthManager.currentAccount()?.uid.orEmpty(),
         )
         val previousAmount = editingTransaction?.amount ?: 0L
         saveSyncedEntry(updated, applyLocal = {
@@ -857,13 +863,14 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                 onClick = { openEntry(tx, editing = false) },
                                 onLongPressEdit = { openEntry(tx, editing = true) },
                                 onLongPressDelete = { deleteConfirmTx = tx },
+                                showLongPressMenu = person?.canEditEntry(tx, currentUid) == true,
                             )
                         }
                     }
                     }
                 }
             // Space at the bottom so the last transactions aren't blocked by the Send/Receive buttons.
-            item(key = "bottom-spacer") { Spacer(Modifier.height(96.dp + 33.dp)) }
+            item(key = "bottom-spacer") { Spacer(Modifier.height(if (person?.canAddEntries == true) 96.dp + 33.dp else 24.dp)) }
         }
         }
         // Send/Receive footer overlay (lifted above the keyboard when it opens).
@@ -1617,7 +1624,11 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
                     saving = entrySaving,
-                    onEdit = { entryEditing = true },
+                    onEdit = if (editingTransaction != null && person?.canEditEntry(editingTransaction!!, currentUid) == true) {
+                        { entryEditing = true }
+                    } else {
+                        null
+                    },
                     onExitEdit = { orig ->
                         // Exit editing without saving; restore the original values captured on entering edit mode.
                         entryEditing = false

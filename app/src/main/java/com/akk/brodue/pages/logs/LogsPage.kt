@@ -75,11 +75,13 @@ import com.akk.brodue.data.CurrencyStore
 import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.Transaction
+import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
+import com.akk.brodue.model.canEditEntry
 import com.akk.brodue.model.key
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
@@ -317,6 +319,7 @@ fun LogsPage(
             category = entryCategory?.name.orEmpty(),
             categoryIcon = entryCategory?.icon.orEmpty(),
             id = old.id,
+            createdBy = old.createdBy,
         )
         val key = person.key
         val stored = TransactionStore.load(context, key)
@@ -966,7 +969,11 @@ fun LogsPage(
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
                     saving = entrySaving,
-                    onEdit = { entryEditing = true },
+                    onEdit = if (editingTx != null && editingPerson?.canEditEntry(editingTx!!, AuthManager.currentAccount()?.uid) == true) {
+                        { entryEditing = true }
+                    } else {
+                        null
+                    },
                     onExitEdit = { orig ->
                         // Exit editing without saving; restore the original values captured on entering edit mode.
                         entryEditing = false

@@ -28,6 +28,7 @@ object TransactionStore {
                     category = obj.optString("category"),
                     categoryIcon = obj.optString("categoryIcon"),
                     id = obj.optString("id", ""),
+                    createdBy = obj.optString("createdBy", ""),
                 )
             }
         } catch (_: Exception) {
@@ -54,6 +55,7 @@ object TransactionStore {
         transactions.forEach { tx ->
             array.put(JSONObject().apply {
                 put("id", tx.id)
+                put("createdBy", tx.createdBy)
                 put("type", tx.type)
                 put("amount", tx.amount)
                 put("note", tx.note)

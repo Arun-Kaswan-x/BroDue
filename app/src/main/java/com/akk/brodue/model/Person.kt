@@ -3,6 +3,8 @@
 
 package com.akk.brodue.model
 
+import com.akk.brodue.data.Transaction
+
 data class Person(
     val name: String,
     val mobile: String,
@@ -26,6 +28,24 @@ data class Person(
 /** Whether this device's user may add entries to this person. */
 val Person.canAddEntries: Boolean
     get() = !syncEnabled || myRole.isBlank() || myRole == "owner" || myCanCreate
+
+/**
+ * Whether this device's user owns this person for UI purposes: local persons
+ * always, synced owners always, legacy synced rows (role not yet recorded)
+ * are treated as owner (they were synced by this device's account).
+ */
+val Person.isSyncOwner: Boolean
+    get() = !syncEnabled || myRole.isBlank() || myRole == "owner"
+
+/** Whether this device's user may edit/delete [tx] under their entry scope. */
+fun Person.canEditEntry(tx: Transaction, currentUid: String?): Boolean {
+    if (!syncEnabled || isSyncOwner) return true
+    return when (myEditScope) {
+        2 -> true
+        1 -> !currentUid.isNullOrBlank() && (tx.createdBy.isBlank() || tx.createdBy == currentUid)
+        else -> false
+    }
+}
 
 // Stable identity: the unique id (falls back to name|mobile for un-migrated records).
 // Persons may share the exact same name (and even mobile); ids keep them separate.

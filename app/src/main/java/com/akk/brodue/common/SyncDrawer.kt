@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.model.Person
+import com.akk.brodue.model.isSyncOwner
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiAvatar
@@ -160,7 +161,9 @@ fun SyncDrawer(
     }
 
     val shownCode = inviteCode ?: inviteInfo?.code
-    val inviteAuthorized = inviteInfo?.authorized != false
+    // Local membership decides visibility instantly (no flash for viewers);
+    // the server 403 additionally hides it if local flags are stale.
+    val inviteAuthorized = (person.isSyncOwner || person.myCanManageMembers) && inviteInfo?.authorized != false
     val canDisable = (shownCode != null || inviteInfo?.active == true) && !generating && !disabling
 
     BroDueSheet(state = sheetState) {
@@ -193,15 +196,11 @@ fun SyncDrawer(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 8.dp),
             ) {
                 item {
+                    // Join-code section is owner/manager only: viewers don't
+                    // see the boxes or buttons at all (members list below stays).
+                    if (inviteAuthorized) {
                     InviteCodeBoxes(code = shownCode, loading = inviteInfo == null && inviteCode == null)
                     Spacer(Modifier.height(14.dp))
-                    if (!inviteAuthorized) {
-                        Text(
-                            text = "The joining code is managed by the group owner.",
-                            style = MochiTheme.textStyles.body,
-                            color = MochiTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MochiButton(
                                 onClick = {

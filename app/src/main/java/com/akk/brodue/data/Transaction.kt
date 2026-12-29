@@ -20,4 +20,6 @@ data class Transaction(
     val category: String = "",
     val categoryIcon: String = "",
     val id: String = "",
+    // Server-set author uid ("" for legacy/local entries): drives edit-own scope.
+    val createdBy: String = "",
 )
