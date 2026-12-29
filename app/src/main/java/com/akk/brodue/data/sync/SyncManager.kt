@@ -456,12 +456,11 @@ object SyncManager {
      * version is ahead, and drops local copies the server no longer has
      * (unsynced/removed while away). Local-only persons are never touched;
      * over-quota accounts skip reconciliation entirely (list call is 403).
-     * Returns true when anything changed locally.
      */
-    suspend fun restoreSyncedPersons(context: Context): Boolean = withContext(Dispatchers.IO) {
+    suspend fun restoreSyncedPersons(context: Context): RestoreOutcome = withContext(Dispatchers.IO) {
         val (code, json) = call("GET", "/persons")
-        if (code !in 200..299 || json == null) return@withContext false
-        val serverPersons = json.optJSONArray("persons") ?: return@withContext false
+        if (code !in 200..299 || json == null) return@withContext RestoreOutcome.FAILED
+        val serverPersons = json.optJSONArray("persons") ?: return@withContext RestoreOutcome.FAILED
         var changed = false
         val serverIds = mutableSetOf<String>()
 
@@ -522,7 +521,107 @@ object SyncManager {
             PersonStore.save(context, currentLocal.filter { it.id !in goneIds })
             changed = true
         }
-        changed
+        if (changed) RestoreOutcome.CHANGED else RestoreOutcome.UNCHANGED
+    }
+
+    // -----------------------------------------------------------------------
+    // Manual pull-to-refresh (rate-limited so repeated pulls stay cheap)
+    // -----------------------------------------------------------------------
+
+    enum class RestoreOutcome { CHANGED, UNCHANGED, FAILED }
+
+    sealed interface ManualRefreshResult {
+        data object Done : ManualRefreshResult
+        data object Failed : ManualRefreshResult
+        data class RateLimited(val waitSeconds: Int) : ManualRefreshResult
+    }
+
+    /**
+     * Adaptive manual-refresh backoff per key: each consecutive refresh that
+     * finds no change raises the required wait by 1s (1s, 2s, 3s, …, max 15s);
+     * a refresh that finds any change resets the streak (and the wait) to 0.
+     */
+    private data class RefreshGateState(var streak: Int = 0, var lastAt: Long = 0L, var waitMs: Long = 0L)
+
+    private const val REFRESH_MAX_WAIT_MS = 15_000L
+    private val refreshGates = java.util.concurrent.ConcurrentHashMap<String, RefreshGateState>()
+
+    /** Returns remaining wait ms when limited, or 0 when this attempt may run. */
+    private fun tryAcquireManualRefresh(key: String): Long {
+        synchronized(refreshGates) {
+            val state = refreshGates.getOrPut(key) { RefreshGateState() }
+            val now = System.currentTimeMillis()
+            if (state.lastAt > 0L) {
+                val elapsed = now - state.lastAt
+                if (elapsed < state.waitMs) return state.waitMs - elapsed
+            }
+            state.lastAt = now
+            return 0L
+        }
+    }
+
+    private fun recordManualRefreshOutcome(key: String, changed: Boolean) {
+        synchronized(refreshGates) {
+            val state = refreshGates.getOrPut(key) { RefreshGateState() }
+            if (changed) {
+                state.streak = 0
+                state.waitMs = 0L
+            } else {
+                state.streak = (state.streak + 1).coerceAtMost(15)
+                state.waitMs = (state.streak * 1_000L).coerceAtMost(REFRESH_MAX_WAIT_MS)
+            }
+            if (state.lastAt == 0L) state.lastAt = System.currentTimeMillis()
+        }
+    }
+
+    private fun rateLimitedResult(key: String): ManualRefreshResult {
+        val waitSeconds = synchronized(refreshGates) {
+            val state = refreshGates[key]
+            if (state == null) 0 else {
+                val remaining = state.waitMs - (System.currentTimeMillis() - state.lastAt)
+                ((remaining + 999) / 1000).toInt().coerceAtLeast(1)
+            }
+        }
+        return ManualRefreshResult.RateLimited(waitSeconds.coerceAtLeast(1))
+    }
+
+    suspend fun manualRefreshHome(context: Context): ManualRefreshResult {
+        if (tryAcquireManualRefresh("home") > 0L) return rateLimitedResult("home")
+        return try {
+            when (restoreSyncedPersons(context)) {
+                RestoreOutcome.CHANGED -> {
+                    recordManualRefreshOutcome("home", changed = true)
+                    ManualRefreshResult.Done
+                }
+                RestoreOutcome.UNCHANGED -> {
+                    recordManualRefreshOutcome("home", changed = false)
+                    ManualRefreshResult.Done
+                }
+                RestoreOutcome.FAILED -> {
+                    recordManualRefreshOutcome("home", changed = false)
+                    ManualRefreshResult.Failed
+                }
+            }
+        } catch (_: Exception) {
+            recordManualRefreshOutcome("home", changed = false)
+            ManualRefreshResult.Failed
+        }
+    }
+
+    suspend fun manualRefreshPerson(context: Context, person: Person): ManualRefreshResult {
+        if (!person.syncEnabled) return ManualRefreshResult.Failed
+        val key = "person:${person.id}"
+        if (tryAcquireManualRefresh(key) > 0L) return rateLimitedResult(key)
+        val outcome = pullAndApply(context, person)
+        if (outcome == null) {
+            recordManualRefreshOutcome(key, changed = false)
+            return ManualRefreshResult.Failed
+        }
+        val changed = outcome.changedEntries.isNotEmpty() ||
+            outcome.deletedIds.isNotEmpty() ||
+            outcome.version > person.syncVersion
+        recordManualRefreshOutcome(key, changed)
+        return ManualRefreshResult.Done
     }
 
     suspend fun registerDevice(context: Context, token: String): Boolean {

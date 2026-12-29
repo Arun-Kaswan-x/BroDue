@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -336,6 +337,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     val allCategories = orderedCategories(defaultCategories, customCategories, categoryOrder)
     val visibleCategories = allCategories.filterNot { it.name in hiddenCategories }
     val personKey = person?.key ?: ""
+    val personListState = rememberLazyListState()
     var transactions by remember(personKey, context) { mutableStateOf(TransactionStore.load(context, personKey)) }
     val netBalance = transactions.sumOf { tx ->
         if (tx.type == "Receive") tx.amount else -tx.amount
@@ -627,6 +629,20 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             title = person?.name ?: "Person",
             contentSpacing = 15.dp,
             modifier = modifier,
+            listState = personListState,
+            onRefresh = {
+                val current = person
+                if (current?.syncEnabled == true) {
+                    when (val result = SyncManager.manualRefreshPerson(context, current)) {
+                        SyncManager.ManualRefreshResult.Done -> {
+                            transactions = TransactionStore.load(context, personKey)
+                            PersonStore.load(context).firstOrNull { it.id == current.id }?.let { onPersonUpdated(it) }
+                        }
+                        is SyncManager.ManualRefreshResult.RateLimited -> Unit
+                        SyncManager.ManualRefreshResult.Failed -> Unit
+                    }
+                }
+            },
             navigationIcon = {
                 MochiBackButton()
             },

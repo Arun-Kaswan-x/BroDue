@@ -45,6 +45,7 @@ import com.akk.brodue.common.showArchiveUndoToast
 import com.akk.brodue.common.showRestoredToast
 import com.akk.brodue.common.ShareDownloadDrawer
 import com.akk.brodue.data.PersonStore
+import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.key
@@ -196,6 +197,7 @@ fun HomePage(
     modifier: Modifier = Modifier,
     isHomeTabSelected: Boolean = true,
     onPersonUpdated: (Person) -> Unit = {},
+    onPeopleReload: () -> Unit = {},
     peopleRefreshKey: Int = 0,
     searchQuery: String = "",
     searchActive: Boolean = false,
@@ -247,6 +249,7 @@ fun HomePage(
         sheetStates = listOf(shareSheet, infoSheet, listsSheet, addMembersSheet),
     )
     val shareToast = rememberMochiToastState()
+    val homeListState = rememberLazyListState()
 
     // Opens the dialer for this person; without a saved number, shows a toast instead.
     fun callPerson(person: Person) {
@@ -289,6 +292,14 @@ fun HomePage(
     MochiLazyLargeTitleScaffold(
         title = "Home",
         modifier = modifier,
+        listState = homeListState,
+        onRefresh = {
+            when (val result = SyncManager.manualRefreshHome(context)) {
+                SyncManager.ManualRefreshResult.Done -> onPeopleReload()
+                is SyncManager.ManualRefreshResult.RateLimited -> Unit
+                SyncManager.ManualRefreshResult.Failed -> Unit
+            }
+        },
         actions = {
             MochiBarIconButton(
                 onClick = onAddPerson,

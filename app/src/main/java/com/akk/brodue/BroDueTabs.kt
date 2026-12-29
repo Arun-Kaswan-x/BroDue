@@ -131,8 +131,9 @@ fun BroDueTabs(
     }
     LaunchedEffect(accountUid) {
         if (accountUid == null) return@LaunchedEffect
-        val changed = SyncManager.restoreSyncedPersons(context)
-        if (changed) people = PersonStore.load(context)
+        if (SyncManager.restoreSyncedPersons(context) == SyncManager.RestoreOutcome.CHANGED) {
+            people = PersonStore.load(context)
+        }
     }
     var name by rememberSaveable { mutableStateOf("") }
     var mobile by rememberSaveable { mutableStateOf("") }
@@ -239,6 +240,7 @@ fun BroDueTabs(
                                 people = people,
                                 isHomeTabSelected = tab == 0,
                                 onPersonUpdated = onPersonUpdated,
+                                onPeopleReload = { people = PersonStore.load(context) },
                                 peopleRefreshKey = peopleRefreshKey,
                                 searchQuery = query,
                                 searchActive = searching,
