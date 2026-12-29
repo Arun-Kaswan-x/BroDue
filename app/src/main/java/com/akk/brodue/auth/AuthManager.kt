@@ -60,6 +60,15 @@ object AuthManager {
 
     fun currentAccount(): AccountInfo? = auth.currentUser?.toAccountInfo()
 
+    /** Notifies [listener] on sign-in/sign-out (not token refresh). Returns a remover. */
+    fun addAuthStateListener(listener: (AccountInfo?) -> Unit): () -> Unit {
+        val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            listener(firebaseAuth.currentUser?.toAccountInfo())
+        }
+        auth.addAuthStateListener(authListener)
+        return { auth.removeAuthStateListener(authListener) }
+    }
+
     suspend fun signInWithGoogle(activity: Activity): AccountInfo {
         val serverClientId = webClientId(activity)
         if (serverClientId.isBlank()) {

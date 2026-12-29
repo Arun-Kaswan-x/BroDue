@@ -7,6 +7,7 @@ import com.akk.brodue.common.AutoUnfocusOnPageChange
 import com.akk.brodue.common.SearchAutoFocusScript
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.akk.brodue.common.BroDueSheet
+import com.akk.brodue.common.JoinSheet
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,12 +24,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,7 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.common.MobileNumberField
+import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.data.CurrencyStore
 import com.akk.brodue.data.PersonStore
 import com.akk.brodue.model.Person
@@ -59,6 +64,8 @@ import com.akk.brodue.pages.logs.LogsPage
 import com.akk.brodue.pages.currencyItem
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButtonDefaults
@@ -115,6 +122,18 @@ fun BroDueTabs(
     LaunchedEffect(peopleRefreshKey) {
         if (peopleRefreshKey > 0) people = PersonStore.load(context)
     }
+    // After (re)install + sign-in, restore this account's synced persons from
+    // the server into the local stores so they reappear on Home automatically.
+    var accountUid by remember { mutableStateOf(AuthManager.currentAccount()?.uid) }
+    DisposableEffect(Unit) {
+        val removeListener = AuthManager.addAuthStateListener { accountUid = it?.uid }
+        onDispose { removeListener() }
+    }
+    LaunchedEffect(accountUid) {
+        if (accountUid == null) return@LaunchedEffect
+        val changed = SyncManager.restoreSyncedPersons(context)
+        if (changed) people = PersonStore.load(context)
+    }
     var name by rememberSaveable { mutableStateOf("") }
     var mobile by rememberSaveable { mutableStateOf("") }
     val defaultCurrencyIndex = CurrencyStore.load(context).coerceIn(0, currencyOptions.lastIndex)
@@ -136,6 +155,7 @@ fun BroDueTabs(
     }
 
     val sheet = rememberMochiSheetState()
+    val joinSheet = rememberMochiSheetState()
     val mobileFocus = remember { FocusRequester() }
 
 
@@ -163,7 +183,7 @@ fun BroDueTabs(
     SearchAutoFocusScript(
         searching = searching,
         rootRoute = rootRouteNow,
-        sheetStates = listOf(sheet),
+        sheetStates = listOf(sheet, joinSheet),
     )
     // Always-present gated keyboard controller: while searching, hide() from the
     // title scaffold's scroll-drag dismissal is swallowed; toggling search must
@@ -365,5 +385,31 @@ fun BroDueTabs(
                 )
             }
         }
+        // Join an existing group with a code (bottom action; Save in the
+        // header above still works exactly as before).
+        MochiButton(
+            onClick = { joinSheet.show() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+                .navigationBarsPadding(),
+        ) {
+            Text(
+                text = "Join",
+                style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
+                minFontScale = 0.99f,
+            )
+        }
     }
+
+    JoinSheet(
+        sheetState = joinSheet,
+        onJoined = { joined ->
+            people = people.filter { it.id != joined.id } + joined
+            sheet.hide()
+            joinSheet.hide()
+            onPersonClick(joined)
+        },
+    )
 }

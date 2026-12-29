@@ -76,6 +76,8 @@ import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.Transaction
 import com.akk.brodue.data.TransactionStore
+import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.key
@@ -230,6 +232,8 @@ fun LogsPage(
     var archiveDownloadMode by remember { mutableStateOf(false) }
     val archiveShareToast = rememberMochiToastState()
     val archiveScope = rememberCoroutineScope()
+    // True while a synced entry save is uploading: Save shows its loading state.
+    var entrySaving by remember { mutableStateOf(false) }
     // Search auto-focus: drawer opens hide the keyboard but keep search focus.
     SearchAutoFocusScript(
         searching = searchActive,
@@ -312,24 +316,54 @@ fun LogsPage(
             timereal = System.currentTimeMillis(),
             category = entryCategory?.name.orEmpty(),
             categoryIcon = entryCategory?.icon.orEmpty(),
+            id = old.id,
         )
         val key = person.key
         val stored = TransactionStore.load(context, key)
-        TransactionStore.save(
-            context,
-            key,
-            stored.map { if (it.timereal == old.timereal) updated else it },
-        )
-        refreshKey++
-        // Roll this entry's amount from its previous value once the drawer has closed.
-        pendingRoll = pendingRoll + ("${person.key}|${updated.timereal}" to old.amount)
-        // Stay in the drawer after saving: show the just-saved entry read-only again.
-        editingTx = updated
-        entrySheetType = updated.type
-        entryAmount = minorUnitsToAmount(updated.amount)
-        entryNote = updated.note
-        entryCategory = if (updated.category.isBlank()) null else Category(updated.category, updated.categoryIcon)
-        entryEditing = false
+        val newList = stored.map { if (it.timereal == old.timereal) updated else it }
+        fun applyLocal() {
+            TransactionStore.save(context, key, newList)
+            refreshKey++
+            // Roll this entry's amount from its previous value once the drawer has closed.
+            pendingRoll = pendingRoll + ("${person.key}|${updated.timereal}" to old.amount)
+            // Stay in the drawer after saving: show the just-saved entry read-only again.
+            editingTx = updated
+            entrySheetType = updated.type
+            entryAmount = minorUnitsToAmount(updated.amount)
+            entryNote = updated.note
+            entryCategory = if (updated.category.isBlank()) null else Category(updated.category, updated.categoryIcon)
+            entryEditing = false
+        }
+        if (person.syncEnabled) {
+            // Cloud-first: keep the Save button loading until the entry is
+            // actually saved in the database; only then apply it locally.
+            // No internet = entry is not added, the drawer stays in edit mode.
+            entrySaving = true
+            archiveScope.launch {
+                val result = SyncManager.pushEntry(context, person, updated)
+                entrySaving = false
+                if (result.status == SyncStatus.SYNCED) {
+                    if (result.version > 0) {
+                        val storedPerson = PersonStore.load(context).firstOrNull { it.id == person.id }
+                        if (storedPerson != null && storedPerson.syncVersion != result.version) {
+                            val updatedPerson = storedPerson.copy(syncVersion = result.version)
+                            PersonStore.save(context, PersonStore.load(context).map { if (it.id == updatedPerson.id) updatedPerson else it })
+                            onPersonUpdated(updatedPerson)
+                        }
+                    }
+                    applyLocal()
+                } else {
+                    val title = when (result.status) {
+                        SyncStatus.NOT_SIGNED_IN -> "Couldn't save - sign in to sync"
+                        SyncStatus.QUOTA_FULL -> "Couldn't save - sync limit reached"
+                        else -> "Couldn't save - check your internet and try again"
+                    }
+                    archiveShareToast.show(title = title, durationMillis = 5000)
+                }
+            }
+        } else {
+            applyLocal()
+        }
     }
 
     // Runs an archive dropdown action only after the close morph has fully landed
@@ -931,6 +965,7 @@ fun LogsPage(
                     entryPersonName = editingPerson?.name,
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
+                    saving = entrySaving,
                     onEdit = { entryEditing = true },
                     onExitEdit = { orig ->
                         // Exit editing without saving; restore the original values captured on entering edit mode.

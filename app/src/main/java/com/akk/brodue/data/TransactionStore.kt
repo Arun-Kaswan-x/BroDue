@@ -15,7 +15,7 @@ object TransactionStore {
     fun load(context: Context, personKey: String): List<Transaction> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(personKey), null)
             ?: return emptyList()
-        return try {
+        val parsed = try {
             val array = JSONArray(raw)
             (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
@@ -27,11 +27,18 @@ object TransactionStore {
                     timereal = obj.optLong("timereal"),
                     category = obj.optString("category"),
                     categoryIcon = obj.optString("categoryIcon"),
+                    id = obj.optString("id", ""),
                 )
             }
         } catch (_: Exception) {
             emptyList()
         }
+        // One-time migration for entries saved before stable ids existed:
+        // assign each a permanent UUIDv7 and persist it back.
+        if (parsed.none { it.id.isBlank() }) return parsed
+        val migrated = parsed.map { if (it.id.isBlank()) it.copy(id = Uuid7.newId()) else it }
+        save(context, personKey, migrated)
+        return migrated
     }
 
     /** Deletes all transactions stored for [personKey] (used when a person's key changes). */
@@ -46,6 +53,7 @@ object TransactionStore {
         val array = JSONArray()
         transactions.forEach { tx ->
             array.put(JSONObject().apply {
+                put("id", tx.id)
                 put("type", tx.type)
                 put("amount", tx.amount)
                 put("note", tx.note)

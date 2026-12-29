@@ -54,6 +54,7 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.anim.MochiMotionTokens
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiAvatar
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogDefaults
@@ -133,6 +134,9 @@ fun TransactionSheetPage(
     entryPersonName: String? = null,
     showTypeSegment: Boolean = false,
     onTypeChange: (String) -> Unit = {},
+    // True while a synced entry is being saved to the database: the header
+    // Save button swaps to its loading (spinner) state until the save lands.
+    saving: Boolean = false,
 ) {
     // Capture the original values on entering edit mode; Save is only clickable once something actually changed.
     var original by remember { mutableStateOf<TransactionSheetOriginal?>(null) }
@@ -156,6 +160,7 @@ fun TransactionSheetPage(
     // In edit mode Back does not close the drawer, it only exits editing; if something changed, confirm with MochiDialog first.
     val inEditMode = onEdit != null && !readOnly
     fun handleBack() {
+        if (saving) return
         val snapshot = original ?: return
         // Save inactive = nothing to save: exit editing immediately; otherwise confirm first.
         if (canSave) discardDialog = true else onExitEdit(snapshot)
@@ -235,6 +240,19 @@ fun TransactionSheetPage(
                                 contentKey = "create",
                             ) {
                                 MochiIonicon("create")
+                            }
+                        } else if (saving) {
+                            // Loading state (synced save in flight): disabled pill
+                            // with a spinner, crossfaded in place of the Save button.
+                            MochiBarIconButton(
+                                onClick = {},
+                                enabled = false,
+                                modifier = Modifier.semantics { contentDescription = "Saving" },
+                                navId = "save",
+                                contentKey = "saving",
+                                colors = saveColors,
+                            ) {
+                                MochiActivityIndicator(size = 18.dp, color = Color.White)
                             }
                         } else {
                             // Remount once after the first frame: mochi's button text autosizes

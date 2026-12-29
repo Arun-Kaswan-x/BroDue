@@ -3,8 +3,11 @@
 
 package com.akk.brodue.pages
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import com.akk.brodue.common.AutoFocusOnSheetSettle
 import com.akk.brodue.common.pushOnce
 import com.akk.brodue.common.AutoUnfocusOnPageChange
@@ -17,6 +20,7 @@ import com.akk.brodue.common.showArchiveUndoToast
 import com.akk.brodue.common.showEntryDeletedUndoToast
 import com.akk.brodue.common.showRestoredToast
 import com.akk.brodue.common.ShareDownloadDrawer
+import com.akk.brodue.common.SyncDrawer
 import com.akk.brodue.common.ShareOptionsContent
 import com.akk.brodue.common.ShareExport
 import com.akk.brodue.icons.ionicons.IonIcons
@@ -58,7 +62,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,8 +128,12 @@ import com.akk.brodue.data.CategoryStore
 import com.akk.brodue.data.Transaction
 import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.TransactionStore
+import com.akk.brodue.data.Uuid7
+import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
+import com.akk.brodue.model.canAddEntries
 import com.akk.brodue.model.key
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListCard
@@ -264,6 +275,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     val graphSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
     // Standalone options drawer used by the dropdown's Share/Download items.
     val shareSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Medium))
+    // Sync drawer (joining code + group people), opened from the dropdown's People item.
+    val syncDrawerSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
     val sheetNav = rememberMochiNavigator(TransactionRoute)
     val entrySheetNav = rememberMochiNavigator(TransactionRoute)
     var amount by rememberSaveable { mutableStateOf("") }
@@ -288,10 +301,18 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     var editingTransaction by remember { mutableStateOf<Transaction?>(null) }
     // Long-press Delete target for the confirm dialog.
     var deleteConfirmTx by remember { mutableStateOf<Transaction?>(null) }
+    // Sync confirmation dialog (from the info dropdown's Sync item).
+    var showSyncDialog by remember { mutableStateOf(false) }
+    // Sync-off confirmation dialog (same dropdown item, shown when already synced).
+    var showSyncOffDialog by remember { mutableStateOf(false) }
+    // True while a synced entry save is uploading: Save shows its loading state.
+    var entrySaving by remember { mutableStateOf(false) }
     var sortExpanded by rememberSaveable { mutableStateOf(false) }
     var infoExpanded by rememberSaveable { mutableStateOf(false) }
     var shareDownloadMode by rememberSaveable { mutableStateOf(false) }
     val shareToast = rememberMochiToastState()
+    val syncScope = rememberCoroutineScope()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var sortByRealTime by rememberSaveable { mutableStateOf(false) }
     val entryCanReset = entryAmount.isNotBlank() || entryNote.isNotBlank() || entryDate != cleanDate || entryTime != cleanTime
     LaunchedEffect(sheet.isVisible) {
@@ -318,6 +339,16 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     var transactions by remember(personKey, context) { mutableStateOf(TransactionStore.load(context, personKey)) }
     val netBalance = transactions.sumOf { tx ->
         if (tx.type == "Receive") tx.amount else -tx.amount
+    }
+    // Synced persons: pull only newer entries on open (0 rows when unchanged).
+    LaunchedEffect(person?.id) {
+        val current = person ?: return@LaunchedEffect
+        if (!current.syncEnabled) return@LaunchedEffect
+        val outcome = SyncManager.pullAndApply(context, current)
+        if (outcome != null && (outcome.changedEntries.isNotEmpty() || outcome.deletedIds.isNotEmpty() || outcome.version != current.syncVersion)) {
+            transactions = TransactionStore.load(context, personKey)
+            PersonStore.load(context).firstOrNull { it.id == current.id }?.let { onPersonUpdated(it) }
+        }
     }
 
     // Rolling digits play only once the page has fully landed (no drawer open).
@@ -405,6 +436,55 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
         label = "netBalanceColor",
     )
 
+    // Cloud-first save for synced persons: the Save button stays in its
+    // loading state until the entry is actually saved in the database, and
+    // only then is it applied locally. No internet = entry is not added
+    // (the sheet stays open so the user can retry). Local persons save
+    // instantly as before.
+    fun saveSyncedEntry(entry: Transaction, applyLocal: () -> Unit, onDone: () -> Unit) {
+        val currentPerson = person
+        if (currentPerson?.syncEnabled != true) {
+            applyLocal()
+            onDone()
+            return
+        }
+        entrySaving = true
+        syncScope.launch {
+            val result = SyncManager.pushEntry(context, currentPerson, entry)
+            entrySaving = false
+            if (result.status == SyncStatus.SYNCED) {
+                if (result.version > 0) {
+                    val stored = PersonStore.load(context).firstOrNull { it.id == currentPerson.id }
+                    if (stored != null && stored.syncVersion != result.version) {
+                        val updatedPerson = stored.copy(syncVersion = result.version)
+                        PersonStore.save(context, PersonStore.load(context).map { if (it.id == updatedPerson.id) updatedPerson else it })
+                        onPersonUpdated(updatedPerson)
+                    }
+                }
+                applyLocal()
+                onDone()
+            } else {
+                val title = when (result.status) {
+                    SyncStatus.NOT_SIGNED_IN -> "Couldn't save - sign in to sync"
+                    SyncStatus.QUOTA_FULL -> "Couldn't save - sync limit reached"
+                    else -> "Couldn't save - check your internet and try again"
+                }
+                undoToastState.show(
+                    title = title,
+                    icon = { tint ->
+                        Image(
+                            imageVector = IonIcons.Refresh,
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(tint),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                    durationMillis = 5000,
+                )
+            }
+        }
+    }
+
     fun saveSendReceive(onDone: () -> Unit) {
         val updated = Transaction(
             type = sheetType.ifBlank { "Send" },
@@ -414,18 +494,20 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             timereal = System.currentTimeMillis(),
             category = selectedCategory?.name.orEmpty(),
             categoryIcon = selectedCategory?.icon.orEmpty(),
+            id = Uuid7.newId(),
         )
-        transactions = transactions + updated
-        TransactionStore.save(context, personKey, transactions)
-        // Roll this new entry's amount up from zero once the page has fully landed.
-        pendingRoll = pendingRoll + (updated.timereal to 0L)
-        amount = ""
-        note = ""
-        sheetType = ""
-        selectedCategory = null
-        // Entry-date-time rule: next open starts fresh (today + exact open time).
-        resetEntryOnOpen = true
-        onDone()
+        saveSyncedEntry(updated, applyLocal = {
+            transactions = transactions + updated
+            TransactionStore.save(context, personKey, transactions)
+            // Roll this new entry's amount up from zero once the page has fully landed.
+            pendingRoll = pendingRoll + (updated.timereal to 0L)
+            amount = ""
+            note = ""
+            sheetType = ""
+            selectedCategory = null
+            // Entry-date-time rule: next open starts fresh (today + exact open time).
+            resetEntryOnOpen = true
+        }, onDone = onDone)
     }
 
     // Opens the entry drawer for a transaction; long-press Edit goes straight to edit mode.
@@ -460,6 +542,11 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     fun deleteTransactionWithUndo(tx: Transaction) {
         transactions = transactions.filterNot { it.timereal == tx.timereal }
         TransactionStore.save(context, personKey, transactions)
+        person?.let { current ->
+            if (current.syncEnabled) {
+                syncScope.launch { SyncManager.pushEntry(context, current, tx, deleted = true) }
+            }
+        }
         // Root-level host (MainActivity): survives this page popping back to Home,
         // so Undo stays available after leaving the person.
         showEntryDeletedUndoToast(
@@ -469,7 +556,12 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             transactions = transactions + tx
             TransactionStore.save(context, personKey, transactions)
             // Signal the change so Home balances refresh even if this page is gone.
-            person?.let { onPersonUpdated(it) }
+            person?.let { current ->
+                onPersonUpdated(current)
+                if (current.syncEnabled) {
+                    syncScope.launch { SyncManager.pushEntry(context, current, tx) }
+                }
+            }
         }
     }
 
@@ -483,28 +575,31 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             timereal = System.currentTimeMillis(),
             category = entryCategory?.name.orEmpty(),
             categoryIcon = entryCategory?.icon.orEmpty(),
+            // Stable identity: edits keep the entry's id, new entries mint one.
+            id = editingTransaction?.id?.takeIf { it.isNotBlank() } ?: Uuid7.newId(),
         )
         val previousAmount = editingTransaction?.amount ?: 0L
-        transactions = if (editingTransaction != null) {
-            transactions.map { if (it.timereal == editingTransaction?.timereal) updated else it }
-        } else {
-            transactions + updated
-        }
-        TransactionStore.save(context, personKey, transactions)
-        // Roll this entry's amount from its previous value once the page has fully landed.
-        pendingRoll = pendingRoll + (updated.timereal to previousAmount)
-        // Same landing for type/date: their blur transforms trigger with the amount roll.
-        pendingTypes = pendingTypes + (updated.timereal to (editingTransaction?.type ?: updated.type))
-        pendingDates = pendingDates + (updated.timereal to (editingTransaction?.timefilled ?: updated.timefilled))
-        pendingOldTimereal = pendingOldTimereal + (updated.timereal to (editingTransaction?.timereal ?: updated.timereal))
-        // Stay in the drawer after saving: show the just-saved entry read-only again.
-        editingTransaction = updated
-        entrySheetType = updated.type
-        entryAmount = minorUnitsToAmount(updated.amount)
-        entryNote = updated.note
-        entryCategory = if (updated.category.isBlank()) null else Category(updated.category, updated.categoryIcon)
-        entryEditing = false
-        onDone()
+        saveSyncedEntry(updated, applyLocal = {
+            transactions = if (editingTransaction != null) {
+                transactions.map { if (it.timereal == editingTransaction?.timereal) updated else it }
+            } else {
+                transactions + updated
+            }
+            TransactionStore.save(context, personKey, transactions)
+            // Roll this entry's amount from its previous value once the page has fully landed.
+            pendingRoll = pendingRoll + (updated.timereal to previousAmount)
+            // Same landing for type/date: their blur transforms trigger with the amount roll.
+            pendingTypes = pendingTypes + (updated.timereal to (editingTransaction?.type ?: updated.type))
+            pendingDates = pendingDates + (updated.timereal to (editingTransaction?.timefilled ?: updated.timefilled))
+            pendingOldTimereal = pendingOldTimereal + (updated.timereal to (editingTransaction?.timereal ?: updated.timereal))
+            // Stay in the drawer after saving: show the just-saved entry read-only again.
+            editingTransaction = updated
+            entrySheetType = updated.type
+            entryAmount = minorUnitsToAmount(updated.amount)
+            entryNote = updated.note
+            entryCategory = if (updated.category.isBlank()) null else Category(updated.category, updated.categoryIcon)
+            entryEditing = false
+        }, onDone = onDone)
     }
 
     // Send/Receive glass: accent-tinted control glass with a solid accent fallback.
@@ -629,7 +724,35 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                     )
                                 },
                             ),
-                        ),
+                            MochiItem(
+                                label = if (person?.syncEnabled == true) "Sync Off" else "Sync",
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = if (person?.syncEnabled == true) IonIcons.CloudOutline else IonIcons.CloudUploadOutline,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                        ).let { base ->
+                            // Synced persons also get People (sync drawer) above Sync Off.
+                            if (person?.syncEnabled == true) {
+                                (base.subList(0, 4) + MochiItem(
+                                    label = "People",
+                                    icon = { tint ->
+                                        Image(
+                                            imageVector = IonIcons.PeopleOutline,
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(tint),
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    },
+                                ) + base.subList(4, base.size)).toImmutableList()
+                            } else {
+                                base
+                            }
+                        },
                         onItemClick = { index ->
                             // Share/Download open the standalone options drawer;
                             // Info opens the info drawer on its root page.
@@ -644,6 +767,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                 }
                                 3 -> infoSheet.show()
                                 2 -> graphSheet.show()
+                                4 -> if (person?.syncEnabled == true) syncDrawerSheet.show() else showSyncDialog = true
+                                5 -> showSyncOffDialog = true
                             }
                         },
                         modifier = Modifier.semantics { contentDescription = "Info" },
@@ -749,6 +874,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     edgeColor = Color.Transparent,
                 ) {
                 Spacer(Modifier.weight(1f))
+                // Viewers (joined without create permission) cannot add entries.
+                if (person?.canAddEntries == true) {
                 MochiGlassSurface(
                     backdrop = scaffoldBackdrop,
                     material = receiveGlass,
@@ -785,6 +912,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     contentAlignment = Alignment.Center,
                 ) {
                     MochiIonicon("arrow-up", size = 28.dp, tint = sendColor)
+                }
                 }
                 Spacer(Modifier.weight(1f))
             }
@@ -1120,6 +1248,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                         date = cleanDate
                         time = cleanTime
                     },
+                    saving = entrySaving,
                     onSave = { saveSendReceive { sheet.hide() } },
                     onAmountChange = { amount = it },
                     onNoteChange = { note = it },
@@ -1471,6 +1600,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     savedAtMillis = editingTransaction?.timereal,
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
+                    saving = entrySaving,
                     onEdit = { entryEditing = true },
                     onExitEdit = { orig ->
                         // Exit editing without saving; restore the original values captured on entering edit mode.
@@ -1533,6 +1663,12 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
         transactions = transactions,
         currencySymbol = currencySymbol,
     )
+    person?.let { currentPerson ->
+        SyncDrawer(
+            sheetState = syncDrawerSheet,
+            person = currentPerson,
+        )
+    }
 
     // Long-press Delete confirmation: hold-to-confirm, same as the drawer delete.
     deleteConfirmTx?.let { target ->
@@ -1559,6 +1695,145 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                 ),
             ),
         )
+    }
+
+    // Sync confirmation (info dropdown -> Sync): Yes opts in only this person.
+    if (showSyncDialog) {
+        person?.let { currentPerson ->
+            MochiDialog(
+                visible = true,
+                onDismissRequest = { showSyncDialog = false },
+                title = "Sync this person?",
+                message = if (currentPerson.syncEnabled) {
+                    "${currentPerson.name} is already enabled for sync."
+                } else {
+                    "Syncing uploads ${currentPerson.name} and its entries to your account, so they stay backed up and available on your devices. Your other persons stay only on this device."
+                },
+                colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+                actions = persistentListOf(
+                    MochiDialogAction(
+                        label = "Cancel",
+                        role = MochiDialogActionRole.Cancel,
+                        onClick = { showSyncDialog = false },
+                    ),
+                    MochiDialogAction(
+                        label = "Sync",
+                        role = MochiDialogActionRole.Primary,
+                        onClick = {
+                            showSyncDialog = false
+                            val toSync = currentPerson.copy(syncEnabled = true)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            syncScope.launch {
+                                val result = SyncManager.syncPerson(context, toSync, transactions)
+                                if (result.status == SyncStatus.SYNCED) {
+                                    // Only now mark synced locally (cloud-first):
+                                    // enabling sync is the snapshot owner.
+                                    val stored = PersonStore.load(context).firstOrNull { it.id == toSync.id }
+                                    if (stored != null) {
+                                        val updatedPerson = stored.copy(
+                                            syncEnabled = true,
+                                            syncVersion = result.version.coerceAtLeast(stored.syncVersion),
+                                            myRole = "owner",
+                                            myCanCreate = true,
+                                            myEditScope = 2,
+                                            myCanManageMembers = true,
+                                        )
+                                        PersonStore.save(context, PersonStore.load(context).map { if (it.id == updatedPerson.id) updatedPerson else it })
+                                        onPersonUpdated(updatedPerson)
+                                    }
+                                }
+                                val title = when (result.status) {
+                                    SyncStatus.SYNCED -> "${toSync.name} - Synced"
+                                    SyncStatus.NOT_SIGNED_IN -> "${toSync.name} - Sign in to sync"
+                                    SyncStatus.QUOTA_FULL -> "${toSync.name} - Sync limit reached"
+                                    SyncStatus.FAILED -> "${toSync.name} - Sync failed, try again"
+                                }
+                                undoToastState.show(
+                                    title = title,
+                                    icon = { tint ->
+                                        Image(
+                                            imageVector = if (result.status == SyncStatus.SYNCED) IonIcons.CloudUploadOutline else IonIcons.Refresh,
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(tint),
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    },
+                                    durationMillis = if (result.status == SyncStatus.SYNCED) 3500 else 5000,
+                                )
+                            }
+                        },
+                    ),
+                ),
+            )
+        }
+    }
+
+    // Sync-off confirmation (same dropdown item, when already synced):
+    // removes the cloud copy on the server (owner unsync / member leave),
+    // then clears the local sync flag. The local copy stays on this device.
+    if (showSyncOffDialog) {
+        person?.let { currentPerson ->
+            MochiDialog(
+                visible = true,
+                onDismissRequest = { showSyncOffDialog = false },
+                title = "Turn off sync?",
+                message = "Syncing will stop for ${currentPerson.name}. Its cloud copy will be removed for everyone in the group. A copy stays on this device.",
+                colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+                actions = persistentListOf(
+                    MochiDialogAction(
+                        label = "Cancel",
+                        role = MochiDialogActionRole.Cancel,
+                        onClick = { showSyncOffDialog = false },
+                    ),
+                    MochiDialogAction(
+                        label = "Sync Off",
+                        role = MochiDialogActionRole.Destructive,
+                        onClick = {
+                            showSyncOffDialog = false
+                            syncScope.launch {
+                                val result = SyncManager.unsyncPerson(context, currentPerson.id)
+                                if (result.status == SyncStatus.SYNCED || result.status == SyncStatus.NOT_SIGNED_IN) {
+                                    if (currentPerson.syncEnabled) {
+                                        val updated = currentPerson.copy(syncEnabled = false)
+                                        PersonStore.save(context, PersonStore.load(context).map { if (it.key == updated.key) updated else it })
+                                        onPersonUpdated(updated)
+                                    }
+                                    undoToastState.show(
+                                        title = "${currentPerson.name} - Sync off",
+                                        icon = { tint ->
+                                            Image(
+                                                imageVector = IonIcons.CloudOutline,
+                                                contentDescription = null,
+                                                colorFilter = ColorFilter.tint(tint),
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        },
+                                        durationMillis = 3500,
+                                    )
+                                } else {
+                                    undoToastState.show(
+                                        title = "${currentPerson.name} - Sync off failed",
+                                        icon = { tint ->
+                                            Image(
+                                                imageVector = IonIcons.Refresh,
+                                                contentDescription = null,
+                                                colorFilter = ColorFilter.tint(tint),
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        },
+                                        durationMillis = 5000,
+                                    )
+                                }
+                            }
+                        },
+                    ),
+                ),
+            )
+        }
     }
 }
 

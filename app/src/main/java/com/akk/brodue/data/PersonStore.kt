@@ -27,6 +27,12 @@ object PersonStore {
                     archived = obj.optBoolean("archived", false),
                     favorite = obj.optBoolean("favorite", false),
                     id = obj.optString("id", ""),
+                    syncEnabled = obj.optBoolean("syncEnabled", false),
+                    syncVersion = obj.optLong("syncVersion", 0L),
+                    myRole = obj.optString("myRole", ""),
+                    myCanCreate = obj.optBoolean("myCanCreate", false),
+                    myEditScope = obj.optInt("myEditScope", 0),
+                    myCanManageMembers = obj.optBoolean("myCanManageMembers", false),
                 )
             }
         } catch (_: Exception) {
@@ -59,6 +65,12 @@ object PersonStore {
                 put("archived", person.archived)
             put("id", person.id)
             put("favorite", person.favorite)
+            put("syncEnabled", person.syncEnabled)
+            put("syncVersion", person.syncVersion)
+            put("myRole", person.myRole)
+            put("myCanCreate", person.myCanCreate)
+            put("myEditScope", person.myEditScope)
+            put("myCanManageMembers", person.myCanManageMembers)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

@@ -1060,23 +1060,34 @@ private fun PersonRowContent(
         // No grey press overlay when long-pressing for the context menu.
         colors = MochiListDefaults.colors(highlight = androidx.compose.ui.graphics.Color.Transparent),
         titleTrailing = {
-            Text(
-                text = person.name,
-                // Halve the avatar-to-name gap (15dp leading gap + 8dp trailing spacer).
-                modifier = Modifier.offset(x = (-11.5).dp),
-                style = MochiTheme.textStyles.bodyLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                ),
-                // Favorites get a very subtle gold tint on their name.
-                color = if (person.favorite) {
-                    if (MochiTheme.colorScheme.isDark) Color(0xFFE8B93C).copy(alpha = 0.8f) else Color(0xFF8A6D00).copy(alpha = 0.85f)
-                } else {
-                    MochiTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = person.name,
+                    // Halve the avatar-to-name gap (15dp leading gap + 8dp trailing spacer).
+                    modifier = Modifier.offset(x = (-11.5).dp),
+                    style = MochiTheme.textStyles.bodyLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp,
+                    ),
+                    // Favorites get a very subtle gold tint on their name.
+                    color = if (person.favorite) {
+                        if (MochiTheme.colorScheme.isDark) Color(0xFFE8B93C).copy(alpha = 0.8f) else Color(0xFF8A6D00).copy(alpha = 0.85f)
+                    } else {
+                        MochiTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                )
+                if (person.syncEnabled) {
+                    Spacer(Modifier.width(6.dp))
+                    Image(
+                        imageVector = IonIcons.CloudOutline,
+                        contentDescription = "Synced",
+                        colorFilter = ColorFilter.tint(MochiTheme.colorScheme.onSurfaceVariant),
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
         },
         onClick = onClick,
         trailing = {

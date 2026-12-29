@@ -7,6 +7,8 @@ package com.akk.brodue.data
  * One money entry. [amount] is in minor units; [type] is "Send" or "Receive".
  * [timefilled] is the user-chosen entry date/time, [timereal] the actual save
  * time. [category]/[categoryIcon] snapshot the category chosen at save time.
+ * [id] is the entry's stable identity (UUIDv7, assigned once at creation and
+ * preserved across edits) used for sync; [timereal] is display/sort time only.
  */
 
 data class Transaction(
@@ -17,4 +19,5 @@ data class Transaction(
     val timereal: Long = 0L,
     val category: String = "",
     val categoryIcon: String = "",
+    val id: String = "",
 )

@@ -52,6 +52,12 @@ object BackupStore {
                     put("currency", person.currency)
                     put("archived", person.archived)
                     put("favorite", person.favorite)
+                    put("syncEnabled", person.syncEnabled)
+                    put("syncVersion", person.syncVersion)
+                    put("myRole", person.myRole)
+                    put("myCanCreate", person.myCanCreate)
+                    put("myEditScope", person.myEditScope)
+                    put("myCanManageMembers", person.myCanManageMembers)
                 },
             )
             val txs = TransactionStore.load(context, person.key)
@@ -59,6 +65,7 @@ object BackupStore {
             txs.forEach { tx ->
                 txArray.put(
                     JSONObject().apply {
+                        put("id", tx.id)
                         put("type", tx.type)
                         put("amount", tx.amount)
                         put("note", tx.note)
@@ -285,6 +292,12 @@ object BackupStore {
                     archived = obj.optBoolean("archived", false),
                     favorite = obj.optBoolean("favorite", false),
                     id = obj.optString("id", ""),
+                    syncEnabled = obj.optBoolean("syncEnabled", false),
+                    syncVersion = obj.optLong("syncVersion", 0L),
+                    myRole = obj.optString("myRole", ""),
+                    myCanCreate = obj.optBoolean("myCanCreate", false),
+                    myEditScope = obj.optInt("myEditScope", 0),
+                    myCanManageMembers = obj.optBoolean("myCanManageMembers", false),
                 )
             }
             val currentPeople = PersonStore.load(context)
@@ -318,6 +331,7 @@ object BackupStore {
                             timereal = obj.optLong("timereal"),
                             category = obj.optString("category"),
                             categoryIcon = obj.optString("categoryIcon"),
+                            id = obj.optString("id", ""),
                         )
                     }
                 }
