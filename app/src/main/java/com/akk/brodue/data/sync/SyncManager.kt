@@ -257,6 +257,34 @@ object SyncManager {
         return code in 200..299
     }
 
+    suspend fun updateMemberPermissions(
+        personId: String,
+        memberUid: String,
+        canCreate: Boolean,
+        editScope: Int,
+        canManageMembers: Boolean,
+    ): Boolean {
+        val (code, _) = call(
+            "PATCH",
+            "/persons/${URLEncoder.encode(personId, "UTF-8")}/members/${URLEncoder.encode(memberUid, "UTF-8")}/permissions",
+            JSONObject().apply {
+                put("canCreate", canCreate)
+                put("editScope", editScope)
+                put("canManageMembers", canManageMembers)
+            },
+        )
+        return code in 200..299
+    }
+
+    suspend fun removeMember(personId: String, memberUid: String): Boolean {
+        val (code, _) = call(
+            "POST",
+            "/persons/${URLEncoder.encode(personId, "UTF-8")}/members/${URLEncoder.encode(memberUid, "UTF-8")}/remove",
+            JSONObject(),
+        )
+        return code in 200..299
+    }
+
     suspend fun previewJoin(codeText: String): JoinPreview? {
         val (code, json) = call("POST", "/join/preview", JSONObject().put("code", codeText))
         if (code !in 200..299 || json == null) return null
