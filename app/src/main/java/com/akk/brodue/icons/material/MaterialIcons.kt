@@ -796,3 +796,363 @@ public val RotateAuto: ImageVector
   }
 
 private var _RotateAuto: ImageVector? = null
+
+@Suppress("CheckReturnValue")
+public val SortByAlpha: ImageVector
+  get() {
+    if (_SortByAlpha != null) {
+      return _SortByAlpha!!
+    }
+    _SortByAlpha =
+      ImageVector.Builder(
+          name = "sort_by_alpha",
+          defaultWidth = 24.dp,
+          defaultHeight = 24.dp,
+          viewportWidth = 24f,
+          viewportHeight = 24f,
+        )
+        .apply {
+          path(
+            fill = SolidColor(Color.Black),
+            fillAlpha = 1f,
+            stroke = null,
+            strokeAlpha = 1f,
+            strokeLineWidth = 1f,
+            strokeLineCap = StrokeCap.Butt,
+            strokeLineJoin = StrokeJoin.Bevel,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(4.77f, 14.41f)
+            lineToRelative(-0.7f, 1.9f)
+            quadTo(3.98f, 16.52f, 3.8f, 16.65f)
+            reflectiveQuadTo(3.39f, 16.79f)
+            quadTo(3f, 16.79f, 2.77f, 16.48f)
+            reflectiveQuadTo(2.69f, 15.79f)
+            lineTo(5.86f, 7.69f)
+            quadTo(5.95f, 7.47f, 6.13f, 7.34f)
+            reflectiveQuadTo(6.56f, 7.21f)
+            horizontalLineTo(7.11f)
+            quadToRelative(0.24f, 0f, 0.42f, 0.13f)
+            reflectiveQuadTo(7.81f, 7.69f)
+            lineToRelative(3.15f, 8.11f)
+            quadToRelative(0.14f, 0.37f, -0.08f, 0.68f)
+            reflectiveQuadToRelative(-0.61f, 0.31f)
+            quadToRelative(-0.23f, 0f, -0.42f, -0.14f)
+            reflectiveQuadTo(9.58f, 16.29f)
+            lineTo(8.88f, 14.41f)
+            horizontalLineTo(4.77f)
+            close()
+            moveToRelative(0.47f, -1.3f)
+            horizontalLineTo(8.37f)
+            lineTo(6.88f, 8.94f)
+            horizontalLineTo(6.75f)
+            lineTo(5.23f, 13.11f)
+            close()
+            moveToRelative(10.41f, 2.32f)
+            horizontalLineToRelative(4.47f)
+            quadToRelative(0.28f, 0f, 0.48f, 0.2f)
+            reflectiveQuadToRelative(0.2f, 0.48f)
+            reflectiveQuadToRelative(-0.2f, 0.48f)
+            reflectiveQuadToRelative(-0.48f, 0.2f)
+            horizontalLineTo(14.35f)
+            quadToRelative(-0.18f, 0f, -0.31f, -0.13f)
+            reflectiveQuadTo(13.91f, 16.36f)
+            verticalLineTo(15.67f)
+            quadToRelative(0f, -0.15f, 0.05f, -0.29f)
+            reflectiveQuadTo(14.1f, 15.12f)
+            lineTo(19.04f, 8.57f)
+            horizontalLineTo(14.79f)
+            quadToRelative(-0.28f, 0f, -0.48f, -0.2f)
+            reflectiveQuadTo(14.11f, 7.89f)
+            reflectiveQuadToRelative(0.2f, -0.48f)
+            reflectiveQuadToRelative(0.48f, -0.2f)
+            horizontalLineTo(20.3f)
+            quadToRelative(0.18f, 0f, 0.31f, 0.13f)
+            reflectiveQuadToRelative(0.13f, 0.31f)
+            verticalLineTo(8.33f)
+            quadToRelative(0f, 0.15f, -0.05f, 0.29f)
+            reflectiveQuadTo(20.55f, 8.88f)
+            lineToRelative(-4.91f, 6.55f)
+            close()
+            moveTo(9.77f, 4.9f)
+            quadTo(9.61f, 4.9f, 9.56f, 4.77f)
+            reflectiveQuadTo(9.62f, 4.52f)
+            lineTo(11.68f, 2.45f)
+            quadTo(11.82f, 2.32f, 12f, 2.32f)
+            reflectiveQuadToRelative(0.32f, 0.14f)
+            lineToRelative(2.06f, 2.06f)
+            quadToRelative(0.12f, 0.12f, 0.06f, 0.25f)
+            reflectiveQuadTo(14.23f, 4.9f)
+            horizontalLineTo(9.77f)
+            close()
+            moveToRelative(1.91f, 16.64f)
+            lineTo(9.62f, 19.48f)
+            quadTo(9.5f, 19.37f, 9.56f, 19.23f)
+            reflectiveQuadTo(9.77f, 19.1f)
+            horizontalLineToRelative(4.45f)
+            quadToRelative(0.16f, 0f, 0.21f, 0.14f)
+            reflectiveQuadToRelative(-0.06f, 0.25f)
+            lineToRelative(-2.06f, 2.06f)
+            quadTo(12.18f, 21.68f, 12f, 21.68f)
+            reflectiveQuadTo(11.68f, 21.54f)
+            close()
+          }
+        }
+        .build()
+    return _SortByAlpha!!
+  }
+
+private var _SortByAlpha: ImageVector? = null
+
+@Suppress("CheckReturnValue")
+public val Sort: ImageVector
+  get() {
+    if (_Sort != null) {
+      return _Sort!!
+    }
+    _Sort =
+      ImageVector.Builder(
+          name = "sort",
+          defaultWidth = 24.dp,
+          defaultHeight = 24.dp,
+          viewportWidth = 24f,
+          viewportHeight = 24f,
+        )
+        .apply {
+          path(
+            fill = SolidColor(Color.Black),
+            fillAlpha = 1f,
+            stroke = null,
+            strokeAlpha = 1f,
+            strokeLineWidth = 1f,
+            strokeLineCap = StrokeCap.Butt,
+            strokeLineJoin = StrokeJoin.Bevel,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(4.25f, 17.5f)
+            quadToRelative(-0.32f, 0f, -0.53f, -0.22f)
+            reflectiveQuadTo(3.5f, 16.75f)
+            reflectiveQuadTo(3.72f, 16.22f)
+            reflectiveQuadTo(4.25f, 16f)
+            horizontalLineTo(8.13f)
+            quadToRelative(0.32f, 0f, 0.53f, 0.22f)
+            reflectiveQuadToRelative(0.22f, 0.53f)
+            reflectiveQuadTo(8.66f, 17.28f)
+            reflectiveQuadTo(8.13f, 17.5f)
+            horizontalLineTo(4.25f)
+            close()
+            moveToRelative(0f, -4.75f)
+            quadToRelative(-0.32f, 0f, -0.53f, -0.22f)
+            reflectiveQuadTo(3.5f, 12f)
+            reflectiveQuadTo(3.72f, 11.47f)
+            reflectiveQuadTo(4.25f, 11.25f)
+            horizontalLineToRelative(9.68f)
+            quadToRelative(0.32f, 0f, 0.53f, 0.22f)
+            reflectiveQuadTo(14.68f, 12f)
+            reflectiveQuadToRelative(-0.22f, 0.53f)
+            reflectiveQuadToRelative(-0.53f, 0.22f)
+            horizontalLineTo(4.25f)
+            close()
+            moveTo(4.25f, 8f)
+            quadTo(3.93f, 8f, 3.72f, 7.78f)
+            reflectiveQuadTo(3.5f, 7.25f)
+            reflectiveQuadTo(3.72f, 6.72f)
+            reflectiveQuadTo(4.25f, 6.5f)
+            horizontalLineToRelative(15.5f)
+            quadToRelative(0.32f, 0f, 0.53f, 0.22f)
+            reflectiveQuadTo(20.5f, 7.25f)
+            reflectiveQuadTo(20.28f, 7.78f)
+            reflectiveQuadTo(19.75f, 8f)
+            horizontalLineTo(4.25f)
+            close()
+          }
+        }
+        .build()
+    return _Sort!!
+  }
+
+private var _Sort: ImageVector? = null
+
+@Suppress("CheckReturnValue")
+public val Schedule: ImageVector
+  get() {
+    if (_Schedule != null) {
+      return _Schedule!!
+    }
+    _Schedule =
+      ImageVector.Builder(
+          name = "schedule",
+          defaultWidth = 24.dp,
+          defaultHeight = 24.dp,
+          viewportWidth = 24f,
+          viewportHeight = 24f,
+        )
+        .apply {
+          path(
+            fill = SolidColor(Color.Black),
+            fillAlpha = 1f,
+            stroke = null,
+            strokeAlpha = 1f,
+            strokeLineWidth = 1f,
+            strokeLineCap = StrokeCap.Butt,
+            strokeLineJoin = StrokeJoin.Bevel,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(12.75f, 11.7f)
+            verticalLineTo(7.75f)
+            quadToRelative(0f, -0.32f, -0.22f, -0.53f)
+            reflectiveQuadTo(12f, 7f)
+            reflectiveQuadTo(11.47f, 7.22f)
+            reflectiveQuadTo(11.25f, 7.75f)
+            verticalLineToRelative(4.18f)
+            quadToRelative(0f, 0.18f, 0.07f, 0.34f)
+            reflectiveQuadToRelative(0.21f, 0.31f)
+            lineTo(14.95f, 16f)
+            quadToRelative(0.21f, 0.21f, 0.52f, 0.21f)
+            reflectiveQuadTo(16f, 16f)
+            reflectiveQuadToRelative(0.22f, -0.53f)
+            reflectiveQuadTo(16f, 14.95f)
+            lineTo(12.75f, 11.7f)
+            close()
+            moveTo(12f, 21.5f)
+            quadToRelative(-1.97f, 0f, -3.71f, -0.75f)
+            reflectiveQuadTo(5.28f, 18.72f)
+            reflectiveQuadTo(3.25f, 15.71f)
+            reflectiveQuadTo(2.5f, 12f)
+            reflectiveQuadTo(3.25f, 8.3f)
+            reflectiveQuadTo(5.28f, 5.28f)
+            reflectiveQuadTo(8.29f, 3.25f)
+            reflectiveQuadTo(12f, 2.5f)
+            reflectiveQuadTo(15.7f, 3.25f)
+            reflectiveQuadToRelative(3.02f, 2.03f)
+            reflectiveQuadToRelative(2.03f, 3.02f)
+            reflectiveQuadTo(21.5f, 12f)
+            reflectiveQuadTo(20.75f, 15.7f)
+            reflectiveQuadToRelative(-2.03f, 3.02f)
+            reflectiveQuadToRelative(-3.02f, 2.03f)
+            reflectiveQuadTo(12f, 21.5f)
+            close()
+            moveTo(12f, 12f)
+            close()
+            moveToRelative(0f, 8f)
+            quadToRelative(3.33f, 0f, 5.66f, -2.34f)
+            reflectiveQuadTo(20f, 12f)
+            quadTo(20f, 8.67f, 17.66f, 6.34f)
+            reflectiveQuadTo(12f, 4f)
+            quadTo(8.68f, 4f, 6.34f, 6.34f)
+            reflectiveQuadTo(4f, 12f)
+            reflectiveQuadToRelative(2.34f, 5.66f)
+            reflectiveQuadTo(12f, 20f)
+            close()
+          }
+        }
+        .build()
+    return _Schedule!!
+  }
+
+private var _Schedule: ImageVector? = null
+
+@Suppress("CheckReturnValue")
+public val KeyboardArrowUp: ImageVector
+  get() {
+    if (_KeyboardArrowUp != null) {
+      return _KeyboardArrowUp!!
+    }
+    _KeyboardArrowUp =
+      ImageVector.Builder(
+          name = "keyboard_arrow_up",
+          defaultWidth = 24.dp,
+          defaultHeight = 24.dp,
+          viewportWidth = 24f,
+          viewportHeight = 24f,
+        )
+        .apply {
+          path(
+            fill = SolidColor(Color.Black),
+            fillAlpha = 1f,
+            stroke = null,
+            strokeAlpha = 1f,
+            strokeLineWidth = 1f,
+            strokeLineCap = StrokeCap.Butt,
+            strokeLineJoin = StrokeJoin.Bevel,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(12f, 10.45f)
+            lineTo(7.93f, 14.53f)
+            quadTo(7.72f, 14.73f, 7.4f, 14.74f)
+            reflectiveQuadTo(6.87f, 14.53f)
+            reflectiveQuadTo(6.66f, 14f)
+            reflectiveQuadTo(6.87f, 13.47f)
+            lineTo(11.37f, 8.98f)
+            quadTo(11.64f, 8.71f, 12f, 8.71f)
+            reflectiveQuadToRelative(0.63f, 0.27f)
+            lineToRelative(4.49f, 4.49f)
+            quadToRelative(0.21f, 0.21f, 0.21f, 0.52f)
+            reflectiveQuadToRelative(-0.21f, 0.53f)
+            reflectiveQuadTo(16.6f, 14.74f)
+            reflectiveQuadTo(16.07f, 14.53f)
+            lineTo(12f, 10.45f)
+            close()
+          }
+        }
+        .build()
+    return _KeyboardArrowUp!!
+  }
+
+private var _KeyboardArrowUp: ImageVector? = null
+
+@Suppress("CheckReturnValue")
+public val KeyboardArrowDown: ImageVector
+  get() {
+    if (_KeyboardArrowDown != null) {
+      return _KeyboardArrowDown!!
+    }
+    _KeyboardArrowDown =
+      ImageVector.Builder(
+          name = "keyboard_arrow_down",
+          defaultWidth = 24.dp,
+          defaultHeight = 24.dp,
+          viewportWidth = 24f,
+          viewportHeight = 24f,
+        )
+        .apply {
+          path(
+            fill = SolidColor(Color.Black),
+            fillAlpha = 1f,
+            stroke = null,
+            strokeAlpha = 1f,
+            strokeLineWidth = 1f,
+            strokeLineCap = StrokeCap.Butt,
+            strokeLineJoin = StrokeJoin.Bevel,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(11.66f, 14.62f)
+            quadToRelative(-0.16f, -0.06f, -0.3f, -0.2f)
+            lineTo(6.87f, 9.93f)
+            quadTo(6.67f, 9.72f, 6.66f, 9.4f)
+            reflectiveQuadTo(6.87f, 8.87f)
+            reflectiveQuadTo(7.4f, 8.66f)
+            reflectiveQuadTo(7.93f, 8.87f)
+            lineTo(12f, 12.95f)
+            lineTo(16.07f, 8.87f)
+            quadTo(16.28f, 8.67f, 16.6f, 8.66f)
+            reflectiveQuadToRelative(0.53f, 0.21f)
+            reflectiveQuadTo(17.34f, 9.4f)
+            reflectiveQuadTo(17.13f, 9.93f)
+            lineToRelative(-4.49f, 4.49f)
+            quadToRelative(-0.14f, 0.14f, -0.3f, 0.2f)
+            reflectiveQuadTo(12f, 14.68f)
+            reflectiveQuadTo(11.66f, 14.62f)
+            close()
+          }
+        }
+        .build()
+    return _KeyboardArrowDown!!
+  }
+
+private var _KeyboardArrowDown: ImageVector? = null

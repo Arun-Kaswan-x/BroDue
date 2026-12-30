@@ -88,6 +88,15 @@ import com.akk.brodue.common.AutoUnfocusOnPageChange
 import com.akk.brodue.common.SearchAutoFocusScript
 import com.akk.brodue.common.BroDueSheet
 import com.akk.brodue.data.FilterListStore
+import com.akk.brodue.data.HomeSortStore
+import com.akk.brodue.icons.material.KeyboardArrowDown
+import com.akk.brodue.icons.material.KeyboardArrowUp
+import com.akk.brodue.icons.material.Schedule
+import com.akk.brodue.icons.material.Sort
+import com.akk.brodue.icons.material.SortByAlpha
+import ui.feice.mochi.basic.MochiChipDefaults
+import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiIconDropdown
 import com.akk.brodue.model.FilterList
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiButtonDefaults
@@ -235,6 +244,12 @@ fun HomePage(
         }
     }
     var selectedListName by rememberSaveable { mutableStateOf("All") }
+    var homeSortMode by rememberSaveable { mutableIntStateOf(HomeSortStore.loadMode(context)) }
+    var homeSortDescending by rememberSaveable { mutableStateOf(HomeSortStore.loadDescending(context)) }
+    var sortExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(homeSortMode, homeSortDescending) {
+        HomeSortStore.save(context, homeSortMode, homeSortDescending)
+    }
     var editingListName by remember { mutableStateOf("") }
     val listsSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
     val listsNav = rememberMochiNavigator(ListsRoute)
@@ -371,6 +386,123 @@ fun HomePage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
               withMochiItemAnimation().apply {
+                item(key = "sort-home") {
+                    val chipColors = MochiChipDefaults.colors()
+                    val orderLabels = when (homeSortMode) {
+                        1 -> listOf("Receivable first", "Payable first")
+                        2 -> listOf("Newest first", "Oldest first")
+                        else -> listOf("A - Z", "Z - A")
+                    }
+                    val orderDescs = when (homeSortMode) {
+                        1, 2 -> listOf(true, false)
+                        else -> listOf(false, true)
+                    }
+                    MochiIconDropdown(
+                        expanded = sortExpanded,
+                        onExpandedChange = { sortExpanded = it },
+                        items = persistentListOf(
+                            MochiItem(
+                                label = "Name",
+                                checked = homeSortMode == 0,
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = SortByAlpha,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                            MochiItem(
+                                label = "Amount",
+                                checked = homeSortMode == 1,
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = Sort,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                            MochiItem(
+                                label = "Recent",
+                                checked = homeSortMode == 2,
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = Schedule,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                            MochiItem(
+                                label = when {
+                                    homeSortMode == 1 -> if (homeSortDescending) "Receivable first" else "Payable first"
+                                    homeSortMode == 2 -> if (homeSortDescending) "Newest first" else "Oldest first"
+                                    else -> if (homeSortDescending) "Z - A" else "A - Z"
+                                },
+                                divider = true,
+                                icon = { tint ->
+                                    Image(
+                                        imageVector = if (homeSortDescending) KeyboardArrowDown else KeyboardArrowUp,
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(tint),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                submenu = persistentListOf(
+                                    MochiItem(
+                                        label = orderLabels[0],
+                                        checked = homeSortDescending == orderDescs[0],
+                                        onClick = { homeSortDescending = orderDescs[0] },
+                                    ),
+                                    MochiItem(
+                                        label = orderLabels[1],
+                                        checked = homeSortDescending == orderDescs[1],
+                                        onClick = { homeSortDescending = orderDescs[1] },
+                                    ),
+                                ),
+                            ),
+                        ),
+                        onItemClick = { index ->
+                            when (index) {
+                                0 -> {
+                                    homeSortMode = 0
+                                    homeSortDescending = false
+                                }
+                                1 -> {
+                                    homeSortMode = 1
+                                    homeSortDescending = true
+                                }
+                                2 -> {
+                                    homeSortMode = 2
+                                    homeSortDescending = true
+                                }
+                                else -> Unit
+                            }
+                        },
+                        selectedIndex = homeSortMode,
+                        colors = MochiDropdownDefaults.iconDropdownColors(
+                            buttonColor = chipColors.container,
+                            buttonContentColor = chipColors.content,
+                        ),
+                        size = 32.dp,
+                        modifier = Modifier.semantics { contentDescription = "Sort" },
+                    ) {
+                        Image(
+                            imageVector = when (homeSortMode) {
+                                1 -> Sort
+                                2 -> Schedule
+                                else -> SortByAlpha
+                            },
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(chipColors.content),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 visibleLists.forEach { list ->
                     item(key = list.name) {
                         MochiChip(
@@ -432,12 +564,51 @@ fun HomePage(
                     net.toString().contains(searchText)
             }
         }
+        // Primary sort (user direction) + fixed tie-break chains:
+        // Name -> Amount (Receivable first) -> Recent (Newest first)
+        // Amount -> Name (A-Z) -> Recent (Newest first)
+        // Recent -> Name (A-Z) -> Amount (Receivable first)
+        val sortStats = visiblePeople.associate { person ->
+            val txs = TransactionStore.load(context, person.key)
+            person.key to (
+                txs.sumOf { tx -> if (tx.type == "Receive") tx.amount else -tx.amount } to
+                    (txs.maxOfOrNull { it.timereal } ?: 0L)
+                )
+        }
+        val byNameAsc = compareBy<Person> { it.name.lowercase() }
+        fun amountGroupComparator(receivableFirst: Boolean): Comparator<Person> = Comparator { a, b ->
+            val na = sortStats[a.key]?.first ?: 0L
+            val nb = sortStats[b.key]?.first ?: 0L
+            fun rank(net: Long): Int = when {
+                net == 0L -> 2
+                (net < 0) == receivableFirst -> 0
+                else -> 1
+            }
+            val byGroup = rank(na).compareTo(rank(nb))
+            if (byGroup != 0) byGroup else kotlin.math.abs(nb).compareTo(kotlin.math.abs(na))
+        }
+        val amountReceivableFirst = amountGroupComparator(receivableFirst = true)
+        val amountPayableFirst = amountGroupComparator(receivableFirst = false)
+        val byRecentNewest = compareByDescending<Person> { sortStats[it.key]?.second ?: 0L }
+        val byRecentOldest = compareBy<Person> { sortStats[it.key]?.second ?: 0L }
+        val sortComparator = when (homeSortMode) {
+            1 -> (if (homeSortDescending) amountReceivableFirst else amountPayableFirst)
+                .thenComparing(byNameAsc)
+                .thenComparing(byRecentNewest)
+            2 -> (if (homeSortDescending) byRecentNewest else byRecentOldest)
+                .thenComparing(byNameAsc)
+                .thenComparing(amountReceivableFirst)
+            else -> (if (homeSortDescending) byNameAsc.reversed() else byNameAsc)
+                .thenComparing(amountReceivableFirst)
+                .thenComparing(byRecentNewest)
+        }
+        val sortedPeople = visiblePeople.sortedWith(sortComparator)
         if (visiblePeople.isNotEmpty()) {
             // Same lazy section rows as the entries list: stable keys give the
             // persons placement animation when the list changes (add/archive).
             mochiListSection(key = "people") {
-                rows(visiblePeople, key = { it.key }) { person ->
-                    HomePersonRow(person, rootRoute, isHomeTabSelected, peopleRefreshKey, { action -> openDrawerFor(person, action) }, isFirst = person == visiblePeople.firstOrNull()) { onPersonClick(person) }
+                rows(sortedPeople, key = { it.key }) { person ->
+                    HomePersonRow(person, rootRoute, isHomeTabSelected, peopleRefreshKey, { action -> openDrawerFor(person, action) }, isFirst = person == sortedPeople.firstOrNull()) { onPersonClick(person) }
                 }
             }
         }
