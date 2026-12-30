@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -229,6 +231,8 @@ fun TransactionSheetPage(
                     }
                 },
                 actions = {
+                    var saveButtonWidthPx by remember { mutableIntStateOf(0) }
+                    val density = LocalDensity.current
                     // Icon button <=> Save: width and background morph together with the content (MochiBlurCrossfade interpolates old/new sizes).
                     MochiBlurCrossfade(readOnly, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { locked ->
                         if (locked) {
@@ -249,8 +253,10 @@ fun TransactionSheetPage(
                             // with a spinner, crossfaded in place of the Save button.
                             MochiBarIconButton(
                                 onClick = {},
-                                enabled = false,
-                                modifier = Modifier.semantics { contentDescription = "Saving" },
+                                enabled = true,
+                                modifier = Modifier
+                                    .semantics { contentDescription = "Saving" }
+                                    .width(with(density) { saveButtonWidthPx.toDp() }),
                                 navId = "save",
                                 contentKey = "saving",
                                 colors = saveColors,
@@ -273,6 +279,7 @@ fun TransactionSheetPage(
                                     onClick = onSave,
                                     enabled = canSave,
                                     colors = saveColors,
+                                    modifier = Modifier.onGloballyPositioned { saveButtonWidthPx = it.size.width },
                                     navId = "save",
                                 )
                             }

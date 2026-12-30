@@ -210,7 +210,7 @@ private fun MemberDetailContent(
                     if (isSaving) {
                         MochiBarIconButton(
                             onClick = {},
-                            enabled = false,
+                            enabled = true,
                             modifier = Modifier
                                 .semantics { contentDescription = "Saving" }
                                 .width(with(density) { saveButtonWidthPx.toDp() }),

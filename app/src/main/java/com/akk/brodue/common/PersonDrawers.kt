@@ -1441,7 +1441,7 @@ internal fun PersonInfoContent(
                                     if (isSaving) {
                                         MochiBarIconButton(
                                             onClick = {},
-                                            enabled = false,
+                                            enabled = true,
                                             modifier = Modifier
                                                 .semantics { contentDescription = "Saving" }
                                                 .width(with(LocalDensity.current) { saveButtonWidthPx.toDp() }),
