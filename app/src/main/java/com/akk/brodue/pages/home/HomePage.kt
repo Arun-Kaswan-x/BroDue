@@ -1030,7 +1030,7 @@ private fun HomePersonRow(
                                 // sync drawer) takes Archive's place instead.
                                 if (person.syncEnabled) {
                                     (base.subList(0, 4) + MochiItem(
-                                        label = "People",
+                                        label = "Members",
                                         divider = true,
                                         icon = { tint ->
                                             Image(

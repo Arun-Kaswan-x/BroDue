@@ -154,6 +154,7 @@ import ui.feice.mochi.picker.MochiTime
 import ui.feice.mochi.picker.MochiTimeField
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.anim.MochiSprings
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiAvatar
 import ui.feice.mochi.basic.MochiButtonGroup
@@ -306,6 +307,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     var deleteConfirmTx by remember { mutableStateOf<Transaction?>(null) }
     // Sync confirmation dialog (from the info dropdown's Sync item).
     var showSyncDialog by remember { mutableStateOf(false) }
+    var syncInProgress by remember { mutableStateOf(false) }
     // Sync-off confirmation dialog (same dropdown item, shown when already synced).
     var showSyncOffDialog by remember { mutableStateOf(false) }
     // True while a synced entry save is uploading: Save shows its loading state.
@@ -657,10 +659,12 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                 SideEffect { scaffoldBackdrop = currentBackdrop }
                 // Two header buttons merged into one MochiBarGroup: sort + info.
                 MochiBarGroup(navId = "app.trailing") {
-                    // Direct icon, same color as info; no custom button.
+                    // One morphing button: sort icon (non-synced, tap opens the
+                    // sort menu) blur-morphs into the Members icon (synced, tap
+                    // opens the sync drawer; sort lives in the dropdown below).
                     MochiBarGroupDropdownItem(
                         expanded = sortExpanded,
-                        onExpandedChange = { sortExpanded = it },
+                        onExpandedChange = { if (person?.syncEnabled != true) sortExpanded = it },
                         items = persistentListOf(
                             MochiItem(
                                 label = "Filled Time",
@@ -686,16 +690,33 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                             ),
                         ),
                         onItemClick = { index -> sortByRealTime = index == 1 },
+                        onClick = {
+                            if (person?.syncEnabled == true) {
+                                syncDrawerSheet.show()
+                            } else {
+                                sortExpanded = true
+                            }
+                        },
                         selectedIndex = if (sortByRealTime) 1 else 0,
                         navId = "app.trailing.sort",
-                        contentKey = if (sortByRealTime) "time-outline" else "calendar-outline",
+                        contentKey = when {
+                            person?.syncEnabled == true -> "people-outline"
+                            sortByRealTime -> "time-outline"
+                            else -> "calendar-outline"
+                        },
                     ) {
-                        Image(
-                            imageVector = if (sortByRealTime) IonIcons.TimeOutline else IonIcons.CalendarOutline,
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(LocalContentColor.current),
-                            modifier = Modifier.size(19.8.dp),
-                        )
+                        MochiBlurCrossfade(person?.syncEnabled == true) { synced ->
+                            Image(
+                                imageVector = when {
+                                    synced -> IonIcons.PeopleOutline
+                                    sortByRealTime -> IonIcons.TimeOutline
+                                    else -> IonIcons.CalendarOutline
+                                },
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(LocalContentColor.current),
+                                modifier = Modifier.size(19.8.dp),
+                            )
+                        }
                     }
                     // Info button opens a dropdown; its items use the direct Ionicons vectors only.
                     MochiBarGroupDropdownItem(
@@ -747,50 +768,154 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                 },
                             ),
                             MochiItem(
-                                label = if (person?.syncEnabled == true) "Sync Off" else "Sync",
+                                label = when {
+                                    person?.syncEnabled == true -> "Sync Off"
+                                    syncInProgress -> "Syncing…"
+                                    else -> "Sync"
+                                },
                                 icon = { tint ->
-                                    Image(
-                                        imageVector = if (person?.syncEnabled == true) IonIcons.CloudOutline else IonIcons.CloudUploadOutline,
-                                        contentDescription = null,
-                                        colorFilter = ColorFilter.tint(tint),
-                                        modifier = Modifier.size(24.dp),
-                                    )
+                                    if (syncInProgress && person?.syncEnabled != true) {
+                                        MochiActivityIndicator(size = 20.dp, color = tint)
+                                    } else {
+                                        Image(
+                                            imageVector = if (person?.syncEnabled == true) IonIcons.CloudOutline else IonIcons.CloudUploadOutline,
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(tint),
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
                                 },
                             ),
                         ).let { base ->
-                            // Synced persons also get People (sync drawer) above Sync Off.
                             if (person?.syncEnabled == true) {
-                                (base.subList(0, 4) + MochiItem(
-                                    label = "People",
+                                // Synced: a Sort by submenu at the very top, then
+                                // Share/Download/Graph/Info (no Sync Off here).
+                                (persistentListOf(
+                                    MochiItem(
+                                        label = "Sort by",
+                                        icon = { tint ->
+                                            Image(
+                                                imageVector = if (sortByRealTime) IonIcons.TimeOutline else IonIcons.CalendarOutline,
+                                                contentDescription = null,
+                                                colorFilter = ColorFilter.tint(tint),
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        },
+                                        submenu = persistentListOf(
+                                            MochiItem(
+                                                label = "Filled Time",
+                                                checked = !sortByRealTime,
+                                                icon = { tint ->
+                                                    Image(
+                                                        imageVector = IonIcons.CalendarOutline,
+                                                        contentDescription = null,
+                                                        colorFilter = ColorFilter.tint(tint),
+                                                        modifier = Modifier.size(24.dp),
+                                                    )
+                                                },
+                                                onClick = { sortByRealTime = false },
+                                            ),
+                                            MochiItem(
+                                                label = "Real Time",
+                                                checked = sortByRealTime,
+                                                icon = { tint ->
+                                                    Image(
+                                                        imageVector = IonIcons.TimeOutline,
+                                                        contentDescription = null,
+                                                        colorFilter = ColorFilter.tint(tint),
+                                                        modifier = Modifier.size(24.dp),
+                                                    )
+                                                },
+                                                onClick = { sortByRealTime = true },
+                                            ),
+                                        ),
+                                    ),
+                                    MochiItem(
+                                        label = "Share",
+                                        divider = true,
+                                        icon = { tint ->
+                                            Image(
+                                                imageVector = IonIcons.ShareOutline,
+                                                contentDescription = null,
+                                                colorFilter = ColorFilter.tint(tint),
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        },
+                                    ),
+                                ) + base.subList(1, 3) + MochiItem(
+                                    label = "Info",
+                                    divider = true,
                                     icon = { tint ->
                                         Image(
-                                            imageVector = IonIcons.PeopleOutline,
+                                            imageVector = IonIcons.InformationCircleOutline,
                                             contentDescription = null,
                                             colorFilter = ColorFilter.tint(tint),
                                             modifier = Modifier.size(24.dp),
                                         )
                                     },
-                                ) + base.subList(4, base.size)).toImmutableList()
+                                )).toImmutableList()
                             } else {
-                                base
+                                // Non-synced: Sync at the very top, divider after
+                                // it (on Share), and a divider above Info.
+                                (persistentListOf(
+                                    base[4],
+                                    MochiItem(
+                                        label = "Share",
+                                        divider = true,
+                                        icon = { tint ->
+                                            Image(
+                                                imageVector = IonIcons.ShareOutline,
+                                                contentDescription = null,
+                                                colorFilter = ColorFilter.tint(tint),
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        },
+                                    ),
+                                ) + base.subList(1, 3) + MochiItem(
+                                    label = "Info",
+                                    divider = true,
+                                    icon = { tint ->
+                                        Image(
+                                            imageVector = IonIcons.InformationCircleOutline,
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(tint),
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    },
+                                )).toImmutableList()
                             }
                         },
+                        selectedIndex = -1,
                         onItemClick = { index ->
-                            // Share/Download open the standalone options drawer;
-                            // Info opens the info drawer on its root page.
-                            when (index) {
-                                0 -> {
-                                    shareDownloadMode = false
-                                    shareSheet.show()
+                            if (person?.syncEnabled == true) {
+                                // Index 0 is the Sort by submenu (its picks fire
+                                // their own onClick), so actions start at 1.
+                                when (index) {
+                                    1 -> {
+                                        shareDownloadMode = false
+                                        shareSheet.show()
+                                    }
+                                    2 -> {
+                                        shareDownloadMode = true
+                                        shareSheet.show()
+                                    }
+                                    3 -> graphSheet.show()
+                                    4 -> infoSheet.show()
                                 }
-                                1 -> {
-                                    shareDownloadMode = true
-                                    shareSheet.show()
+                            } else {
+                                when (index) {
+                                    0 -> showSyncDialog = true
+                                    1 -> {
+                                        shareDownloadMode = false
+                                        shareSheet.show()
+                                    }
+                                    2 -> {
+                                        shareDownloadMode = true
+                                        shareSheet.show()
+                                    }
+                                    3 -> graphSheet.show()
+                                    4 -> infoSheet.show()
                                 }
-                                3 -> infoSheet.show()
-                                2 -> graphSheet.show()
-                                4 -> if (person?.syncEnabled == true) syncDrawerSheet.show() else showSyncDialog = true
-                                5 -> showSyncOffDialog = true
                             }
                         },
                         modifier = Modifier.semantics { contentDescription = "Info" },
@@ -1729,7 +1854,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
         person?.let { currentPerson ->
             MochiDialog(
                 visible = true,
-                onDismissRequest = { showSyncDialog = false },
+                onDismissRequest = { if (!syncInProgress) showSyncDialog = false },
                 title = "Sync this person?",
                 message = if (currentPerson.syncEnabled) {
                     "${currentPerson.name} is already enabled for sync."
@@ -1741,13 +1866,14 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     MochiDialogAction(
                         label = "Cancel",
                         role = MochiDialogActionRole.Cancel,
-                        onClick = { showSyncDialog = false },
+                        onClick = { if (!syncInProgress) showSyncDialog = false },
                     ),
                     MochiDialogAction(
-                        label = "Sync",
+                        label = if (syncInProgress) "Syncing…" else "Sync",
                         role = MochiDialogActionRole.Primary,
                         onClick = {
-                            showSyncDialog = false
+                            if (syncInProgress) return@MochiDialogAction
+                            syncInProgress = true
                             val toSync = currentPerson.copy(syncEnabled = true)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -1756,6 +1882,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                             }
                             syncScope.launch {
                                 val result = SyncManager.syncPerson(context, toSync, transactions)
+                                syncInProgress = false
+                                showSyncDialog = false
                                 if (result.status == SyncStatus.SYNCED) {
                                     // Only now mark synced locally (cloud-first):
                                     // enabling sync is the snapshot owner.

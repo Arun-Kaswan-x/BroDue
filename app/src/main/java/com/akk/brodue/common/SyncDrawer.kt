@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
@@ -430,6 +431,7 @@ fun SyncDrawer(
     person: Person,
 ) {
     val scope = rememberCoroutineScope()
+    val currentUid = AuthManager.currentAccount()?.uid
     var members by remember(person.id) { mutableStateOf<List<SyncManager.MemberProfile>?>(null) }
     var loadFailed by remember(person.id) { mutableStateOf(false) }
     var inviteCode by remember(person.id) { mutableStateOf<String?>(null) }
@@ -485,7 +487,7 @@ fun SyncDrawer(
                 else -> {
                     Column(Modifier.fillMaxSize()) {
                         MochiSheetHeader(
-                            title = "People",
+                            title = "Members",
                             navigationIcon = {
                                 // Same navId as the detail page's back button:
                                 // mochi morphs close <-> chevron across pages.
@@ -589,7 +591,7 @@ fun SyncDrawer(
                             when {
                                 loadFailed -> item {
                                     Text(
-                                        text = "Couldn't load the people in this group.",
+                                        text = "Couldn't load the members in this group.",
                                         style = MochiTheme.textStyles.body,
                                         color = MochiTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -629,12 +631,23 @@ fun SyncDrawer(
                                                                 horizontalAlignment = Alignment.Start,
                                                                 modifier = Modifier.offset(x = (-6).dp),
                                                             ) {
-                                                                Text(
-                                                                    text = member.name ?: member.email ?: "Member",
-                                                                    style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Bold),
-                                                                    color = MochiTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                                                    maxLines = 1,
-                                                                )
+                                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                    Text(
+                                                                        text = member.name ?: member.email ?: "Member",
+                                                                        style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Bold),
+                                                                        color = MochiTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                                                        maxLines = 1,
+                                                                    )
+                                                                    if (member.uid == currentUid) {
+                                                                        Spacer(Modifier.width(5.dp))
+                                                                        Text(
+                                                                            text = "(you)",
+                                                                            style = MochiTheme.textStyles.footnote,
+                                                                            color = MochiTheme.colorScheme.onSurfaceVariant,
+                                                                            maxLines = 1,
+                                                                        )
+                                                                    }
+                                                                }
                                                                 if (!member.email.isNullOrBlank() && member.name != null) {
                                                                     Text(
                                                                         text = member.email,
