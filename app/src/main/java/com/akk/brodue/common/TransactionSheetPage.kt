@@ -58,6 +58,7 @@ import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiAvatar
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogDefaults
 import ui.feice.mochi.basic.MochiDialogAction
@@ -78,6 +79,7 @@ import ui.feice.mochi.basic.MochiSheetHeader
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSegmentedDefaults
 import ui.feice.mochi.basic.MochiSheetScaffold
+import androidx.compose.ui.text.font.FontWeight
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.effect.content.MochiBlurCrossfade
@@ -247,41 +249,57 @@ fun TransactionSheetPage(
                                 ) {
                                     MochiIonicon("create")
                                 }
-                            }
-                        } else if (saving) {
-                            // Loading state (synced save in flight): disabled pill
-                            // with a spinner, crossfaded in place of the Save button.
-                            MochiBarIconButton(
-                                onClick = {},
-                                enabled = true,
-                                modifier = Modifier
-                                    .semantics { contentDescription = "Saving" }
-                                    .width(with(density) { saveButtonWidthPx.toDp() }),
-                                navId = "save",
-                                contentKey = "saving",
-                                colors = saveColors,
-                            ) {
-                                MochiActivityIndicator(size = 18.dp, color = Color.White)
+                            } else {
+                                // No Edit affordance by role: OK fills the slot.
+                                MochiBarIconButton(
+                                    onClick = onClose,
+                                    modifier = Modifier.semantics { contentDescription = "OK" },
+                                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled),
+                                    navId = "done",
+                                    contentKey = "checkmark",
+                                ) {
+                                    MochiIonicon("checkmark")
+                                }
                             }
                         } else {
-                            // Remount once after the first frame: mochi's button text autosizes
-                            // to fit its first (cold, capped) intrinsic measure, which otherwise
-                            // sticks for the page's lifetime as a shrunk label. A fresh composition
-                            // after metrics are warm measures at full size. Morph/glass stay intact.
-                            var saveMountTick by remember { mutableIntStateOf(0) }
-                            LaunchedEffect(Unit) {
-                                withFrameNanos { }
-                                saveMountTick = 1
-                            }
-                            key(saveMountTick) {
-                                MochiBarButton(
-                                    text = "Save",
-                                    onClick = onSave,
-                                    enabled = canSave,
-                                    colors = saveColors,
-                                    modifier = Modifier.onGloballyPositioned { saveButtonWidthPx = it.size.width },
-                                    navId = "save",
+                            // One static button shell (measured Save width, Save
+                            // colors): only its content blur-crossfades — the
+                            // "Save" text blurs away and the spinner blurs in,
+                            // so it reads as the text turning into the loading.
+                            val buttonModifier = Modifier
+                                .then(
+                                    if (saveButtonWidthPx > 0) {
+                                        Modifier.width(with(density) { saveButtonWidthPx.toDp() })
+                                    } else {
+                                        Modifier
+                                    },
                                 )
+                                .onGloballyPositioned { saveButtonWidthPx = it.size.width }
+                                .semantics { contentDescription = if (saving) "Saving" else "Save" }
+                            MochiButton(
+                                onClick = { if (!saving) onSave() },
+                                enabled = true,
+                                style = MochiButtonStyle.Filled,
+                                colors = saveColors,
+                                minHeight = MochiButtonDefaults.BarItemSize,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                modifier = buttonModifier,
+                            ) {
+                                MochiBlurCrossfade(saving, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { isSaving ->
+                                    if (isSaving) {
+                                        MochiActivityIndicator(
+                                            size = 18.dp,
+                                            color = if (canSave) Color.White else MochiTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Save",
+                                            style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
+                                            color = if (canSave) Color.White else MochiTheme.colorScheme.onSurfaceVariant,
+                                            minFontScale = 0.99f,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

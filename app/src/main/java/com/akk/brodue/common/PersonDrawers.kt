@@ -58,6 +58,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +82,7 @@ import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.isSyncOwner
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -1343,7 +1347,11 @@ internal fun PersonInfoContent(
             if (result.status == SyncStatus.SYNCED) {
                 // Keep personEditSaving=true while popping so the exit element
                 // is the loading pill, morphing into the Info page's Edit button.
+                // Reset shortly after the morph finishes so reopening the
+                // page never inherits a stuck loading state.
                 applyLocal(updated.copy(syncVersion = result.version.coerceAtLeast(updated.syncVersion)))
+                delay(600)
+                personEditSaving = false
             } else {
                 personEditSaving = false
                 shareToast.show(title = personSyncFailureTitle(result), durationMillis = 4000)
@@ -1428,43 +1436,58 @@ internal fun PersonInfoContent(
                             title = "Edit Person",
                             navigationIcon = { MochiBackButton() },
                             actions = {
-                                // Loading morph like the member page: Save pill
-                                // (measured width, same colors) swaps to a spinner
-                                // pill; both share navId "edit" with the Info
-                                // page's Edit pencil so pages morph between them.
+                                // Static shell (morphs with the Info page's Edit
+                                // pencil via navId "edit"); only its content
+                                // crossfades — "Save" blurs out, spinner blurs in.
                                 val savePersonColors = if (canSavePerson) {
                                     MochiButtonDefaults.colors(MochiButtonStyle.Filled)
                                 } else {
                                     MochiButtonDefaults.barColors()
                                 }
-                                MochiBlurCrossfade(personEditSaving, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { isSaving ->
-                                    if (isSaving) {
-                                        MochiBarIconButton(
-                                            onClick = {},
-                                            enabled = true,
-                                            modifier = Modifier
-                                                .semantics { contentDescription = "Saving" }
-                                                .width(with(LocalDensity.current) { saveButtonWidthPx.toDp() }),
-                                            navId = "edit",
-                                            contentKey = "saving",
-                                            colors = savePersonColors,
-                                        ) {
+                                // Shell text stays real (so it morphs with the
+                                // button across pages); only its color fades
+                                // out while the spinner blurs in.
+                                val saveTextAlpha by animateFloatAsState(if (personEditSaving) 0f else 1f, tween(150))
+                                Box(contentAlignment = Alignment.Center) {
+                                    // Invisible measuring copy: captures exact Save width.
+                                    MochiBarButton(
+                                        text = "Save",
+                                        onClick = {},
+                                        enabled = false,
+                                        colors = savePersonColors,
+                                        modifier = Modifier
+                                            .alpha(0f)
+                                            .onGloballyPositioned { if (it.size.width > 0) saveButtonWidthPx = it.size.width },
+                                    )
+                                    MochiBarButton(
+                                        text = "Save",
+                                        onClick = {
+                                            if (!personEditSaving && canSavePerson) {
+                                                savePersonEdit()
+                                            }
+                                        },
+                                        enabled = personEditSaving || canSavePerson,
+                                        colors = savePersonColors.copy(content = savePersonColors.content.copy(alpha = saveTextAlpha)),
+                                        modifier = Modifier
+                                            .then(
+                                                if (saveButtonWidthPx > 0) {
+                                                    Modifier.width(with(LocalDensity.current) { saveButtonWidthPx.toDp() })
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .semantics { contentDescription = if (personEditSaving) "Saving" else "Save" },
+                                        navId = "edit",
+                                    )
+                                    MochiBlurCrossfade(personEditSaving, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { isSaving ->
+                                        if (isSaving) {
                                             MochiActivityIndicator(
                                                 size = 18.dp,
                                                 color = if (canSavePerson) Color.White else MochiTheme.colorScheme.onSurfaceVariant,
                                             )
+                                        } else {
+                                            Box(Modifier.size(18.dp))
                                         }
-                                    } else {
-                                        MochiBarButton(
-                                            text = "Save",
-                                            onClick = {
-                                                savePersonEdit()
-                                            },
-                                            enabled = canSavePerson && !personEditSaving,
-                                            colors = savePersonColors,
-                                            modifier = Modifier.onGloballyPositioned { saveButtonWidthPx = it.size.width },
-                                            navId = "edit",
-                                        )
                                     }
                                 }
                             },
@@ -1553,6 +1576,7 @@ internal fun PersonInfoContent(
                                 if (person.isSyncOwner) {
                                 MochiBarIconButton(
                                     onClick = {
+                                        personEditSaving = false
                                         editName = person.name
                                         editMobile = person.mobile.orEmpty()
                                         editCurrencyIndex = personCurrencyOptions
@@ -1566,6 +1590,17 @@ internal fun PersonInfoContent(
                                 ) {
                                     MochiIonicon("create")
                                 }
+                                } else {
+                                    // No Edit affordance by role: OK fills the slot.
+                                    MochiBarIconButton(
+                                        onClick = { onCloseSheet() },
+                                        modifier = Modifier.semantics { contentDescription = "OK" },
+                                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled),
+                                        navId = "done",
+                                        contentKey = "checkmark",
+                                    ) {
+                                        MochiIonicon("checkmark")
+                                    }
                                 }
                             },
                         )

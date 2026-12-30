@@ -4,6 +4,8 @@
 package com.akk.brodue.common
 
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +54,7 @@ import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.isSyncOwner
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiAvatar
@@ -206,53 +210,74 @@ private fun MemberDetailContent(
                 } else {
                     MochiButtonDefaults.barColors()
                 }
-                MochiBlurCrossfade(saving, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { isSaving ->
-                    if (isSaving) {
-                        MochiBarIconButton(
-                            onClick = {},
-                            enabled = true,
-                            modifier = Modifier
-                                .semantics { contentDescription = "Saving" }
-                                .width(with(density) { saveButtonWidthPx.toDp() }),
-                            navId = "save",
-                            contentKey = "saving",
-                            colors = saveButtonColors,
-                        ) {
+                // Shell text stays real (so it morphs with the button across
+                // pages); only its color fades out while the spinner blurs in.
+                val saveTextAlpha by animateFloatAsState(if (saving) 0f else 1f, tween(150))
+                // Static shell (morphs with the People page's OK via navId):
+                // only its content crossfades — "Save" text blurs out, then
+                // the spinner blurs in, reading as text turning to loading.
+                Box(contentAlignment = Alignment.Center) {
+                    // Invisible measuring copy: captures the exact Save width.
+                    MochiBarButton(
+                        text = "Save",
+                        onClick = {},
+                        enabled = false,
+                        colors = saveButtonColors,
+                        modifier = Modifier
+                            .alpha(0f)
+                            .onGloballyPositioned { if (it.size.width > 0) saveButtonWidthPx = it.size.width },
+                    )
+                    MochiBarButton(
+                        text = "Save",
+                        onClick = {
+                            if (!saving && !removing && hasChanges) {
+                                saving = true
+                                scope.launch {
+                                    val ok = SyncManager.updateMemberPermissions(
+                                        personId = personId,
+                                        memberUid = member.uid,
+                                        canCreate = targetCreate,
+                                        editScope = targetScope,
+                                        canManageMembers = targetManage,
+                                    )
+                                    if (ok) {
+                                        toastState.show(title = "Saved", durationMillis = 2500)
+                                        // Keep saving=true while popping so the exit
+                                        // element is the loading pill, which morphs
+                                        // into the People page's OK button. Reset
+                                        // after the morph so reopening never sticks.
+                                        onFinished()
+                                        delay(600)
+                                        saving = false
+                                    } else {
+                                        saving = false
+                                        toastState.show(title = "Couldn't save - try again", durationMillis = 3500)
+                                    }
+                                }
+                            }
+                        },
+                        enabled = saving || (hasChanges && !removing),
+                        colors = saveButtonColors.copy(content = saveButtonColors.content.copy(alpha = saveTextAlpha)),
+                        modifier = Modifier
+                            .then(
+                                if (saveButtonWidthPx > 0) {
+                                    Modifier.width(with(density) { saveButtonWidthPx.toDp() })
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .semantics { contentDescription = if (saving) "Saving" else "Save" },
+                        navId = "save",
+                    )
+                    MochiBlurCrossfade(saving, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { isSaving ->
+                        if (isSaving) {
                             MochiActivityIndicator(
                                 size = 18.dp,
                                 color = if (hasChanges) Color.White else MochiTheme.colorScheme.onSurfaceVariant,
                             )
+                        } else {
+                            Box(Modifier.size(18.dp))
                         }
-                    } else {
-                MochiBarButton(
-                    text = "Save",
-                    enabled = hasChanges && !saving && !removing,
-                    colors = saveButtonColors,
-                    modifier = Modifier.onGloballyPositioned { saveButtonWidthPx = it.size.width },
-                    navId = "save",
-                    onClick = {
-                        saving = true
-                        scope.launch {
-                            val ok = SyncManager.updateMemberPermissions(
-                                personId = personId,
-                                memberUid = member.uid,
-                                canCreate = targetCreate,
-                                editScope = targetScope,
-                                canManageMembers = targetManage,
-                            )
-                            if (ok) {
-                                toastState.show(title = "Saved", durationMillis = 2500)
-                                // Keep saving=true while popping so the exit
-                                // element is the loading pill, which morphs
-                                // into the People page's OK button.
-                                onFinished()
-                            } else {
-                                saving = false
-                                toastState.show(title = "Couldn't save - try again", durationMillis = 3500)
-                            }
-                        }
-                    },
-                )
                     }
                 }
             },
