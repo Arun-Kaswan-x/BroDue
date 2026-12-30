@@ -82,6 +82,7 @@ import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.canEditEntry
+import com.akk.brodue.model.effectiveDisplayName
 import com.akk.brodue.model.key
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
@@ -964,8 +965,8 @@ fun LogsPage(
                     showReset = false,
                     alwaysShowSelectedCategory = true,
                     savedAtMillis = editingTx?.timereal,
-                    headerTitle = editingPerson?.name,
-                    entryPersonName = editingPerson?.name,
+                    headerTitle = editingPerson?.effectiveDisplayName,
+                    entryPersonName = editingPerson?.effectiveDisplayName,
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
                     saving = entrySaving,

@@ -205,6 +205,9 @@ const serializePerson = (r: Row) => ({
   currency: r.currency,
   // Archive is a local-only feature: never synced to/from the database.
   archived: false,
+  sharedAsMe: r.shared_as_me === 1,
+  ownerName: r.owner_name ?? null,
+  ownerPhotoUrl: r.owner_photo_url ?? null,
   balanceMinor: Number(r.recv_total_minor) - Number(r.sent_total_minor),
   recvTotalMinor: Number(r.recv_total_minor),
   sentTotalMinor: Number(r.sent_total_minor),
@@ -338,7 +341,7 @@ interface InEntry {
   categoryIcon: string;
 }
 
-const PERSON_KEYS = new Set(["name", "mobile", "currency", "archived"]);
+const PERSON_KEYS = new Set(["name", "mobile", "currency", "archived", "sharedAsMe"]);
 const ENTRY_KEYS = new Set([
   "id", "type", "amountMinor", "note", "timefilled", "timereal", "category", "categoryIcon",
 ]);
@@ -377,6 +380,7 @@ function parseSnapshot(body: any): { opId: string; person: any; entries: InEntry
   if (typeof p.mobile !== "string" || p.mobile.length > 32) return null;
   if (typeof p.currency !== "string" || p.currency.length > 8) return null;
   if (p.archived !== undefined && typeof p.archived !== "boolean") return null;
+  if (p.sharedAsMe !== undefined && typeof p.sharedAsMe !== "boolean") return null;
   if (!Array.isArray(body.entries) || body.entries.length > 5000) return null;
   const entries: InEntry[] = [];
   for (const e of body.entries) {
@@ -480,8 +484,8 @@ async function handleSnapshot(db: D1Database, user: AuthUser, personId: string, 
     ));
     stmts.push(stmt(
       db,
-      `INSERT INTO persons (id, owner_uid, name, mobile, currency, archived, version, created_at, updated_at)
-       SELECT ?, ?, ?, ?, ?, ?, 1, ?, ?
+      `INSERT INTO persons (id, owner_uid, name, mobile, currency, archived, shared_as_me, version, created_at, updated_at)
+       SELECT ?, ?, ?, ?, ?, ?, 1, 1, ?, ?
        WHERE EXISTS (SELECT 1 FROM users WHERE uid = ? AND last_quota_op_id = ?)
        ON CONFLICT(id) DO NOTHING`,
       personId, user.uid, p.name, p.mobile, p.currency, 0, now, now, user.uid, opId,
@@ -502,7 +506,7 @@ async function handleSnapshot(db: D1Database, user: AuthUser, personId: string, 
     if (gate) return gate;
     stmts.push(stmt(
       db,
-      `UPDATE persons SET name = ?, mobile = ?, currency = ?, updated_at = ?
+      `UPDATE persons SET name = ?, mobile = ?, currency = ?, shared_as_me = 1, updated_at = ?
        WHERE id = ? AND deleted_at IS NULL
          AND EXISTS (SELECT 1 FROM members WHERE person_id = ? AND uid = ? AND role = 'owner')`,
       p.name, p.mobile, p.currency, now, personId, personId, user.uid,
@@ -544,7 +548,7 @@ async function handleSnapshot(db: D1Database, user: AuthUser, personId: string, 
 
   if (stmts.length > 0) await db.batch(stmts);
 
-  const fresh = await firstRow(db, `SELECT * FROM persons WHERE id = ? AND deleted_at IS NULL`, personId);
+  const fresh = await firstRow(db, `SELECT p.*, o.name AS owner_name, o.photo_url AS owner_photo_url FROM persons p LEFT JOIN users o ON o.uid = p.owner_uid WHERE p.id = ? AND p.deleted_at IS NULL`, personId);
   if (!fresh) return json({ error: "quota_full" }, 403); // lost a quota race at creation
   return json({ person: serializePerson(fresh), appliedEntries: entries.length });
 }
@@ -971,8 +975,10 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     if (gate) return gate;
     const rows = await allRows(
       db,
-      `SELECT p.*, m.role, m.can_create, m.edit_scope, m.can_manage_members, m.muted, m.joined_at
+      `SELECT p.*, m.role, m.can_create, m.edit_scope, m.can_manage_members, m.muted, m.joined_at,
+              o.name AS owner_name, o.photo_url AS owner_photo_url
        FROM members m JOIN persons p ON p.id = m.person_id
+       LEFT JOIN users o ON o.uid = p.owner_uid
        WHERE m.uid = ? AND p.deleted_at IS NULL
        ORDER BY p.updated_at DESC`,
       user.uid,
@@ -1002,6 +1008,7 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     if (typeof p.mobile !== "string" || p.mobile.length > 32) return json({ error: "invalid_person" }, 400);
     if (typeof p.currency !== "string" || p.currency.length > 8) return json({ error: "invalid_person" }, 400);
     if (p.archived !== undefined && typeof p.archived !== "boolean") return json({ error: "invalid_person" }, 400);
+    if (p.sharedAsMe !== undefined && typeof p.sharedAsMe !== "boolean") return json({ error: "invalid_person" }, 400);
     await upsertUser(db, user);
     const membership = await getMembership(db, personId, user.uid);
     if (!membership) return json({ error: "forbidden" }, 403);
@@ -1014,13 +1021,13 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     const now = nowMs();
     const res = await stmt(
       db,
-      `UPDATE persons SET name = ?, mobile = ?, currency = ?, version = version + 1,
+      `UPDATE persons SET name = ?, mobile = ?, currency = ?, shared_as_me = COALESCE(?, shared_as_me), version = version + 1,
          updated_at = ?, last_op_id = ?
        WHERE id = ? AND deleted_at IS NULL AND ${ownerGuardSql}
          AND last_op_id IS NOT ?`,
-      p.name, p.mobile, p.currency, now, opId, personId, personId, user.uid, opId,
+      p.name, p.mobile, p.currency, p.sharedAsMe === undefined ? null : p.sharedAsMe ? 1 : 0, now, opId, personId, personId, user.uid, opId,
     ).run();
-    const fresh = await firstRow(db, `SELECT * FROM persons WHERE id = ? AND deleted_at IS NULL`, personId);
+    const fresh = await firstRow(db, `SELECT p.*, o.name AS owner_name, o.photo_url AS owner_photo_url FROM persons p LEFT JOIN users o ON o.uid = p.owner_uid WHERE p.id = ? AND p.deleted_at IS NULL`, personId);
     if (!fresh) return json({ error: "not_found" }, 404);
     // applied=false means this exact op already landed (response was lost).
     return json({ person: serializePerson(fresh), applied: (res.meta.changes ?? 0) > 0 });
@@ -1044,7 +1051,7 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
       if (!membership) return json({ error: "forbidden" }, 403);
       const sinceRaw = Number(url.searchParams.get("since") ?? "0");
       const since = Number.isSafeInteger(sinceRaw) && sinceRaw >= 0 ? sinceRaw : 0;
-      const person = await firstRow(db, `SELECT * FROM persons WHERE id = ? AND deleted_at IS NULL`, personId);
+      const person = await firstRow(db, `SELECT p.*, o.name AS owner_name, o.photo_url AS owner_photo_url FROM persons p LEFT JOIN users o ON o.uid = p.owner_uid WHERE p.id = ? AND p.deleted_at IS NULL`, personId);
       if (!person) return json({ error: "not_found" }, 404);
       const entryRows = await allRows(
         db,

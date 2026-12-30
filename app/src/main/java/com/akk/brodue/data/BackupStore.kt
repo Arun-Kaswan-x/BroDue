@@ -58,6 +58,9 @@ object BackupStore {
                     put("myCanCreate", person.myCanCreate)
                     put("myEditScope", person.myEditScope)
                     put("myCanManageMembers", person.myCanManageMembers)
+                    put("sharedAsMe", person.sharedAsMe)
+                    put("ownerName", person.ownerName)
+                    put("ownerPhotoUrl", person.ownerPhotoUrl)
                 },
             )
             val txs = TransactionStore.load(context, person.key)
@@ -299,6 +302,9 @@ object BackupStore {
                     myCanCreate = obj.optBoolean("myCanCreate", false),
                     myEditScope = obj.optInt("myEditScope", 0),
                     myCanManageMembers = obj.optBoolean("myCanManageMembers", false),
+                    sharedAsMe = obj.optBoolean("sharedAsMe", false),
+                    ownerName = obj.optString("ownerName", ""),
+                    ownerPhotoUrl = obj.optString("ownerPhotoUrl", ""),
                 )
             }
             val currentPeople = PersonStore.load(context)

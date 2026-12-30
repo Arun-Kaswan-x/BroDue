@@ -33,6 +33,9 @@ object PersonStore {
                     myCanCreate = obj.optBoolean("myCanCreate", false),
                     myEditScope = obj.optInt("myEditScope", 0),
                     myCanManageMembers = obj.optBoolean("myCanManageMembers", false),
+                    sharedAsMe = obj.optBoolean("sharedAsMe", false),
+                    ownerName = obj.optString("ownerName", ""),
+                    ownerPhotoUrl = obj.optString("ownerPhotoUrl", ""),
                 )
             }
         } catch (_: Exception) {
@@ -71,6 +74,9 @@ object PersonStore {
             put("myCanCreate", person.myCanCreate)
             put("myEditScope", person.myEditScope)
             put("myCanManageMembers", person.myCanManageMembers)
+            put("sharedAsMe", person.sharedAsMe)
+            put("ownerName", person.ownerName)
+            put("ownerPhotoUrl", person.ownerPhotoUrl)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

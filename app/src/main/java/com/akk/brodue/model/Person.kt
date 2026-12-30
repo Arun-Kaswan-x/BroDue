@@ -23,11 +23,27 @@ data class Person(
     val myCanCreate: Boolean = false,
     val myEditScope: Int = 0,
     val myCanManageMembers: Boolean = false,
+    // Owner's "Share as Me": joined members see owner's name/photo instead of group name.
+    val sharedAsMe: Boolean = false,
+    val ownerName: String = "",
+    val ownerPhotoUrl: String = "",
 )
 
 /** Whether this device's user may add entries to this person. */
 val Person.canAddEntries: Boolean
     get() = !syncEnabled || myRole.isBlank() || myRole == "owner" || myCanCreate
+
+/** True when a joined member should see this person as the owner's profile. */
+val Person.showsAsOwner: Boolean
+    get() = syncEnabled && sharedAsMe && myRole == "member" && ownerName.isNotBlank()
+
+/** Display name for joined members under Share as Me; otherwise the group name. */
+val Person.effectiveDisplayName: String
+    get() = if (showsAsOwner) ownerName else name
+
+/** True when the owner's profile photo should be the avatar for joined members. */
+val Person.showsOwnerPhoto: Boolean
+    get() = syncEnabled && sharedAsMe && myRole == "member" && ownerPhotoUrl.isNotBlank()
 
 /**
  * Whether this device's user owns this person for UI purposes: local persons

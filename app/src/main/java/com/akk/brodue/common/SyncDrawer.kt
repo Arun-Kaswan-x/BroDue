@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -49,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.akk.brodue.auth.AuthManager
+import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.isSyncOwner
@@ -454,8 +457,11 @@ private fun MemberDetailContent(
 fun SyncDrawer(
     sheetState: MochiSheetState,
     person: Person,
+    onPersonUpdated: (Person) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var shareAsMeSaving by remember { mutableStateOf(false) }
     val currentUid = AuthManager.currentAccount()?.uid
     var members by remember(person.id) { mutableStateOf<List<SyncManager.MemberProfile>?>(null) }
     var loadFailed by remember(person.id) { mutableStateOf(false) }
@@ -602,6 +608,47 @@ fun SyncDrawer(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                                if (person.isSyncOwner) {
+                                    Spacer(Modifier.height(16.dp))
+                                    MochiListCard(modifier = Modifier.fillMaxWidth()) {
+                                        MochiListRow(
+                                            title = "Share as Me",
+                                            titleTrailing = {
+                                                InfoPopoverButton(
+                                                    heading = "Share as Me",
+                                                    description = "When this is on, everyone who joined this group sees your account name and profile picture instead of the group name in their app. Only you, the owner, can change this.",
+                                                )
+                                            },
+                                            trailing = {
+                                                MochiSwitch(
+                                                    checked = person.sharedAsMe,
+                                                    enabled = !shareAsMeSaving,
+                                                    onCheckedChange = { value ->
+                                                        shareAsMeSaving = true
+                                                        scope.launch {
+                                                            val updated = person.copy(sharedAsMe = value)
+                                                            val result = SyncManager.updatePersonDetails(context, updated)
+                                                            shareAsMeSaving = false
+                                                            if (result.status == SyncStatus.SYNCED) {
+                                                                val saved = updated.copy(
+                                                                    syncVersion = result.version.coerceAtLeast(person.syncVersion),
+                                                                )
+                                                                PersonStore.save(
+                                                                    context,
+                                                                    PersonStore.load(context).map { if (it.id == saved.id) saved else it },
+                                                                )
+                                                                onPersonUpdated(saved)
+                                                                syncToast.show(title = "Saved", durationMillis = 2500)
+                                                            } else {
+                                                                syncToast.show(title = "Couldn't update - try again", durationMillis = 3500)
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            },
+                                        )
                                     }
                                 }
                                 Spacer(Modifier.height(28.dp))

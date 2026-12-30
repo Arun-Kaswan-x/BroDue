@@ -22,6 +22,7 @@ import androidx.work.WorkerParameters
 import com.akk.brodue.MainActivity
 import com.akk.brodue.R
 import com.akk.brodue.data.PersonStore
+import com.akk.brodue.model.effectiveDisplayName
 import com.akk.brodue.pages.formatAmountInput
 import com.akk.brodue.pages.minorUnitsToAmount
 
@@ -46,7 +47,7 @@ class SyncWorker(
         if (outcome.changedEntries.isEmpty() && outcome.deletedIds.isEmpty()) return Result.success()
 
         if (!isAppInForeground(applicationContext)) {
-            postNotification(personId, person.name, person.currency, outcome, inputData.getString(KEY_ACTOR_NAME))
+            postNotification(personId, person.effectiveDisplayName, person.currency, outcome, inputData.getString(KEY_ACTOR_NAME))
         }
         return Result.success()
     }

@@ -325,6 +325,9 @@ object SyncManager {
                 archived = false, // local-only: never fetched from the server
                 id = personId,
                 syncEnabled = true,
+                sharedAsMe = p.optBoolean("sharedAsMe", false),
+                ownerName = p.optNullableString("ownerName") ?: "",
+                ownerPhotoUrl = p.optNullableString("ownerPhotoUrl") ?: "",
             )
             val array = json.optJSONArray("entries") ?: JSONArray()
             (0 until array.length()).map { i ->
@@ -466,6 +469,9 @@ object SyncManager {
                 name = sp.optString("name", withMembership.name).ifBlank { withMembership.name },
                 mobile = sp.optString("mobile", withMembership.mobile),
                 currency = sp.optString("currency", withMembership.currency),
+                sharedAsMe = sp.optBoolean("sharedAsMe", withMembership.sharedAsMe),
+                ownerName = sp.optNullableString("ownerName") ?: withMembership.ownerName,
+                ownerPhotoUrl = sp.optNullableString("ownerPhotoUrl") ?: withMembership.ownerPhotoUrl,
                 // archived intentionally not applied: it is local-only.
             )
         } ?: withMembership
@@ -542,6 +548,9 @@ object SyncManager {
                             myCanCreate = membership.optBoolean("canCreate"),
                             myEditScope = membership.optInt("editScope"),
                             myCanManageMembers = membership.optBoolean("canManageMembers"),
+                            sharedAsMe = sp.optBoolean("sharedAsMe", local.sharedAsMe),
+                            ownerName = sp.optNullableString("ownerName") ?: local.ownerName,
+                            ownerPhotoUrl = sp.optNullableString("ownerPhotoUrl") ?: local.ownerPhotoUrl,
                         )
                     } else {
                         local.copy(syncEnabled = true)
@@ -665,7 +674,7 @@ object SyncManager {
         return ManualRefreshResult.Done
     }
 
-    /** Owner-only person details update (name/mobile/currency/archived). */
+    /** Owner-only person details update (name/mobile/currency/sharedAsMe). */
     suspend fun updatePersonDetails(context: Context, person: Person): SyncResult {
         val body = JSONObject().apply {
             put("opId", Uuid7.newId())
@@ -673,6 +682,7 @@ object SyncManager {
                 put("name", person.name)
                 put("mobile", person.mobile)
                 put("currency", person.currency)
+                put("sharedAsMe", person.sharedAsMe)
                 // archived is local-only: never sent to the database.
             })
         }

@@ -47,7 +47,11 @@ import com.akk.brodue.common.showArchiveUndoToast
 import com.akk.brodue.common.showRestoredToast
 import com.akk.brodue.common.ShareDownloadDrawer
 import com.akk.brodue.data.PersonStore
+import coil.compose.AsyncImage
+import androidx.compose.ui.draw.clip
 import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.model.effectiveDisplayName
+import com.akk.brodue.model.showsOwnerPhoto
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.key
@@ -135,7 +139,7 @@ private const val EditListRoute = "edit-list"
 @Composable
 private fun PersonSelectRow(person: Person, selected: Boolean, onToggle: () -> Unit) {
     // Two-letter initials, but only when the name has two words (max two).
-    val initials = person.name.trim().split(Regex("\\s+"))
+    val initials = person.effectiveDisplayName.trim().split(Regex("\\s+"))
         .filter { it.isNotEmpty() }
         .take(2)
         .joinToString("") { it.first().uppercase() }
@@ -545,6 +549,10 @@ fun HomePage(
         SyncDrawer(
             sheetState = peopleSheet,
             person = current,
+            onPersonUpdated = { updated ->
+                drawerPerson = updated
+                onPersonUpdated(updated)
+            },
         )
     }
 
@@ -960,7 +968,7 @@ private fun HomePersonRow(
                             label = "homeBalanceColor",
                         )
                         // Two-letter initials, but only when the name has two words (max two).
-                        val initials = person.name.trim().split(Regex("\\s+"))
+                        val initials = person.effectiveDisplayName.trim().split(Regex("\\s+"))
                             .filter { it.isNotEmpty() }
                             .take(2)
                             .joinToString("") { it.first().uppercase() }
@@ -1099,7 +1107,7 @@ private fun PersonRowContent(
         titleTrailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = person.name,
+                    text = person.effectiveDisplayName,
                     // Halve the avatar-to-name gap (15dp leading gap + 8dp trailing spacer).
                     modifier = Modifier.offset(x = (-11.5).dp),
                     style = MochiTheme.textStyles.bodyLarge.copy(
@@ -1143,10 +1151,20 @@ private fun PersonRowContent(
         leadingStyle = MochiListLeadingStyle.Tile,
         leadingSize = 40.dp,
         leading = {
-            MochiAvatar(
-                initials = initials,
-                size = 40.dp,
-            )
+            Box {
+                MochiAvatar(
+                    initials = initials,
+                    size = 40.dp,
+                )
+                if (person.showsOwnerPhoto) {
+                    AsyncImage(
+                        model = person.ownerPhotoUrl,
+                        contentDescription = person.effectiveDisplayName,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                    )
+                }
+            }
         },
     )
     }

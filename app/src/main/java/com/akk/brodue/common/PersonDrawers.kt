@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalDensity
@@ -80,7 +81,11 @@ import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.pages.currencyItem
 import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
+import coil.compose.AsyncImage
+import com.akk.brodue.model.effectiveDisplayName
 import com.akk.brodue.model.isSyncOwner
+import com.akk.brodue.model.showsAsOwner
+import com.akk.brodue.model.showsOwnerPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -1613,19 +1618,39 @@ internal fun PersonInfoContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Same initials rule as the Home avatar: max two letters, only from multi-word names.
-                val initials = (person.name).trim().split(Regex("\\s+"))
+                val initials = (person.effectiveDisplayName).trim().split(Regex("\\s+"))
                     .filter { it.isNotEmpty() }
                     .take(2)
                     .joinToString("") { it.first().uppercase() }
-                MochiAvatar(initials = initials, size = 120.dp)
+                Box {
+                    MochiAvatar(initials = initials, size = 120.dp)
+                    if (person.showsOwnerPhoto) {
+                        AsyncImage(
+                            model = person.ownerPhotoUrl,
+                            contentDescription = person.effectiveDisplayName,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(120.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = person.name,
+                    text = person.effectiveDisplayName,
                     modifier = Modifier.fillMaxWidth(),
                     style = MochiTheme.textStyles.largeTitle.copy(textAlign = TextAlign.Center),
                     color = MochiTheme.colorScheme.onSurface,
                     maxLines = 2,
                 )
+                if (person.showsAsOwner) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = person.name,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MochiTheme.textStyles.footnote.copy(textAlign = TextAlign.Center),
+                        color = MochiTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.height(20.dp))
                 val mobile = person.mobile.orEmpty()
                 MochiButtonGroup {

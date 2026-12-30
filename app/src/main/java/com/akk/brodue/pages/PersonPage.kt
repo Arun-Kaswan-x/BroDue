@@ -136,6 +136,7 @@ import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.canAddEntries
+import com.akk.brodue.model.effectiveDisplayName
 import com.akk.brodue.model.canEditEntry
 import com.akk.brodue.model.key
 import ui.feice.mochi.basic.MochiEmptyState
@@ -634,7 +635,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             modifier = Modifier.fillMaxSize(),
         ) {
         MochiLazyCompactTitleScaffold(
-            title = person?.name ?: "Person",
+            title = person?.effectiveDisplayName ?: "Person",
             contentSpacing = 15.dp,
             modifier = modifier,
             listState = personListState,
@@ -1819,6 +1820,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
         SyncDrawer(
             sheetState = syncDrawerSheet,
             person = currentPerson,
+            onPersonUpdated = onPersonUpdated,
         )
     }
 
@@ -1896,6 +1898,9 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                             myCanCreate = true,
                                             myEditScope = 2,
                                             myCanManageMembers = true,
+                                            sharedAsMe = true,
+                                            ownerName = AuthManager.currentAccount()?.name.orEmpty(),
+                                            ownerPhotoUrl = AuthManager.currentAccount()?.photoUrl.orEmpty(),
                                         )
                                         PersonStore.save(context, PersonStore.load(context).map { if (it.id == updatedPerson.id) updatedPerson else it })
                                         onPersonUpdated(updatedPerson)
