@@ -990,6 +990,40 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     return handleSnapshot(db, user, seg[1], body);
   }
 
+  // PATCH /persons/:id — owner-only person details (name/mobile/currency/archived)
+  if (method === "PATCH" && seg.length === 2 && seg[0] === "persons") {
+    const personId = seg[1];
+    const body: any = await req.json().catch(() => null);
+    const p = body?.person;
+    if (!hasOnlyKeys(p, PERSON_KEYS)) return json({ error: "invalid_person" }, 400);
+    if (typeof p.name !== "string" || p.name.trim().length === 0 || p.name.length > 100) return json({ error: "invalid_person" }, 400);
+    if (typeof p.mobile !== "string" || p.mobile.length > 32) return json({ error: "invalid_person" }, 400);
+    if (typeof p.currency !== "string" || p.currency.length > 8) return json({ error: "invalid_person" }, 400);
+    if (typeof p.archived !== "boolean") return json({ error: "invalid_person" }, 400);
+    await upsertUser(db, user);
+    const membership = await getMembership(db, personId, user.uid);
+    if (!membership) return json({ error: "forbidden" }, 403);
+    if (membership.role !== "owner") return json({ error: "owner_only" }, 403);
+    const gate = await quotaGate(db, user.uid);
+    if (gate) return gate;
+    const opId = typeof body.opId === "string" && body.opId.length > 0 && body.opId.length <= 64
+      ? body.opId
+      : crypto.randomUUID();
+    const now = nowMs();
+    const res = await stmt(
+      db,
+      `UPDATE persons SET name = ?, mobile = ?, currency = ?, archived = ?, version = version + 1,
+         updated_at = ?, last_op_id = ?
+       WHERE id = ? AND deleted_at IS NULL AND ${ownerGuardSql}
+         AND last_op_id IS NOT ?`,
+      p.name, p.mobile, p.currency, p.archived ? 1 : 0, now, opId, personId, personId, user.uid, opId,
+    ).run();
+    const fresh = await firstRow(db, `SELECT * FROM persons WHERE id = ? AND deleted_at IS NULL`, personId);
+    if (!fresh) return json({ error: "not_found" }, 404);
+    // applied=false means this exact op already landed (response was lost).
+    return json({ person: serializePerson(fresh), applied: (res.meta.changes ?? 0) > 0 });
+  }
+
   if (seg[0] === "persons" && seg.length >= 3) {
     const personId = seg[1];
     const action = seg[2];

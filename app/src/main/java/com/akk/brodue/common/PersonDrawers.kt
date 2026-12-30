@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +69,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akk.brodue.data.PersonStore
+import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.data.sync.SyncResult
+import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.data.Transaction
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.pages.currencyItem
@@ -93,6 +97,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import ui.feice.mochi.anim.MochiMotionTokens
 import ui.feice.mochi.basic.MochiAvatar
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiBarIconButton
@@ -122,7 +127,9 @@ import ui.feice.mochi.chart.MochiChartDefaults
 import ui.feice.mochi.chart.MochiChartPoint
 import ui.feice.mochi.chart.MochiChartSeries
 import ui.feice.mochi.chart.MochiSectorChart
+import ui.feice.mochi.effect.content.MochiBlurCrossfade
 import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurTransitions
 import ui.feice.mochi.effect.content.MochiCounterText
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
@@ -1197,6 +1204,11 @@ internal fun showArchiveUndoToast(
         val restored = archivedPerson.copy(archived = false)
         PersonStore.save(context, PersonStore.load(context).map { if (it.id == archivedPerson.id) restored else it })
         onPersonUpdated(restored)
+        if (restored.syncEnabled) {
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                SyncManager.updatePersonDetails(context, restored)
+            }
+        }
     }
 }
 
@@ -1286,7 +1298,10 @@ internal fun PersonInfoContent(
     val sendColor = palette.red
     val infoNav = navigator ?: rememberMochiNavigator(InfoRoute)
     val shareToast = rememberMochiToastState()
+    val scope = rememberCoroutineScope()
     var shareDownloadMode by rememberSaveable { mutableStateOf(false) }
+    var personEditSaving by remember { mutableStateOf(false) }
+    var saveButtonWidthPx by remember { mutableIntStateOf(0) }
     var editName by remember { mutableStateOf("") }
     var editMobile by remember { mutableStateOf("") }
     var editCurrencyIndex by remember { mutableIntStateOf(0) }
@@ -1295,8 +1310,16 @@ internal fun PersonInfoContent(
     val totalGave = transactions.filter { it.type == "Send" }.sumOf { it.amount }
     val receivedCount = transactions.count { it.type == "Receive" }
     val gaveCount = transactions.count { it.type == "Send" }
+    fun personSyncFailureTitle(result: SyncResult): String = when (result.status) {
+        SyncStatus.NOT_SIGNED_IN -> "Couldn't save - sign in to sync"
+        SyncStatus.QUOTA_FULL -> "Couldn't save - sync limit reached"
+        else -> "Couldn't save - check your internet and try again"
+    }
+
     // Saves the edit page: updates the stored person (transactions stay keyed by
     // the stable id, so nothing moves) and notifies the caller (Home/Logs refresh).
+    // Synced persons save to the server first (owner-only PATCH) so the change
+    // reaches every device; the edit page stays open on failure for retry.
     fun savePersonEdit() {
         val old = person
         val updated = old.copy(
@@ -1308,22 +1331,59 @@ internal fun PersonInfoContent(
             infoNav.pop()
             return
         }
-        val updatedPeople = PersonStore.load(context).map { if (it.id == old.id) updated else it }
-        PersonStore.save(context, updatedPeople)
-        // Transactions are keyed by the person's stable id, so edits never move them.
-        onPersonUpdated(updated)
-        infoNav.pop()
+        fun applyLocal(saved: Person) {
+            PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
+            // Transactions are keyed by the person's stable id, so edits never move them.
+            onPersonUpdated(saved)
+            infoNav.pop()
+        }
+        if (!old.syncEnabled) {
+            applyLocal(updated)
+            return
+        }
+        personEditSaving = true
+        scope.launch {
+            val result = SyncManager.updatePersonDetails(context, updated)
+            if (result.status == SyncStatus.SYNCED) {
+                // Keep personEditSaving=true while popping so the exit element
+                // is the loading pill, morphing into the Info page's Edit button.
+                applyLocal(updated.copy(syncVersion = result.version.coerceAtLeast(updated.syncVersion)))
+            } else {
+                personEditSaving = false
+                shareToast.show(title = personSyncFailureTitle(result), durationMillis = 4000)
+            }
+        }
     }
 
     // Archives/unarchives this person: only the archived flag changes; the person
-    // record and all transactions stay exactly as they are.
+    // record and all transactions stay exactly as they are. Synced persons
+    // archive on the server first (owner-only), then apply locally.
     fun setPersonArchived(archived: Boolean) {
         val old = person
         if (old.archived == archived) return
         val updated = old.copy(archived = archived)
-        PersonStore.save(context, PersonStore.load(context).map { if (it.id == old.id) updated else it })
-        onPersonUpdated(updated)
-        if (archived) onArchiveUndoToast?.invoke(updated) else onUnarchivedToast?.invoke(updated)
+        fun applyLocal(saved: Person) {
+            PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
+            onPersonUpdated(saved)
+            if (archived) {
+                onArchiveUndoToast?.invoke(saved)
+                onArchived()
+            } else {
+                onUnarchivedToast?.invoke(saved)
+            }
+        }
+        if (!old.syncEnabled) {
+            applyLocal(updated)
+            return
+        }
+        scope.launch {
+            val result = SyncManager.updatePersonDetails(context, updated)
+            if (result.status == SyncStatus.SYNCED) {
+                applyLocal(updated.copy(syncVersion = result.version.coerceAtLeast(updated.syncVersion)))
+            } else {
+                shareToast.show(title = personSyncFailureTitle(result), durationMillis = 4000)
+            }
+        }
     }
     MochiToastHost(state = shareToast)
     AutoUnfocusOnPageChange(navigator = infoNav, sheetState = sheetState)
@@ -1384,19 +1444,45 @@ internal fun PersonInfoContent(
                             title = "Edit Person",
                             navigationIcon = { MochiBackButton() },
                             actions = {
-                                MochiBarButton(
-                                    text = "Save",
-                                    onClick = {
-                                        savePersonEdit()
-                                    },
-                                    enabled = canSavePerson,
-                                    colors = if (canSavePerson) {
-                                        MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                                // Loading morph like the member page: Save pill
+                                // (measured width, same colors) swaps to a spinner
+                                // pill; both share navId "edit" with the Info
+                                // page's Edit pencil so pages morph between them.
+                                val savePersonColors = if (canSavePerson) {
+                                    MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                                } else {
+                                    MochiButtonDefaults.barColors()
+                                }
+                                MochiBlurCrossfade(personEditSaving, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { isSaving ->
+                                    if (isSaving) {
+                                        MochiBarIconButton(
+                                            onClick = {},
+                                            enabled = false,
+                                            modifier = Modifier
+                                                .semantics { contentDescription = "Saving" }
+                                                .width(with(LocalDensity.current) { saveButtonWidthPx.toDp() }),
+                                            navId = "edit",
+                                            contentKey = "saving",
+                                            colors = savePersonColors,
+                                        ) {
+                                            MochiActivityIndicator(
+                                                size = 18.dp,
+                                                color = if (canSavePerson) Color.White else MochiTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     } else {
-                                        MochiButtonDefaults.barColors()
-                                    },
-                                    navId = "save",
-                                )
+                                        MochiBarButton(
+                                            text = "Save",
+                                            onClick = {
+                                                savePersonEdit()
+                                            },
+                                            enabled = canSavePerson && !personEditSaving,
+                                            colors = savePersonColors,
+                                            modifier = Modifier.onGloballyPositioned { saveButtonWidthPx = it.size.width },
+                                            navId = "edit",
+                                        )
+                                    }
+                                }
                             },
                         )
                         Spacer(Modifier.height(8.dp))
@@ -1777,7 +1863,6 @@ internal fun PersonInfoContent(
                             onClick = {
                                 showArchiveConfirm = false
                                 setPersonArchived(true)
-                                onArchived()
                             },
                         ),
                     ),

@@ -277,7 +277,7 @@ private fun MemberDetailContent(
             Text(
                 text = member.name ?: member.email ?: "Member",
                 style = MochiTheme.textStyles.titleLarge.copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-                color = MochiTheme.colorScheme.onSurface,
+                color = MochiTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 1,
             )
@@ -540,7 +540,7 @@ fun SyncDrawer(
                                                         Text("Generating", style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold), minFontScale = 0.99f)
                                                     }
                                                 } else {
-                                                    Text("Generate New Code", style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold), minFontScale = 0.99f)
+                                                    Text("New Code", style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold), minFontScale = 0.99f)
                                                 }
                                             }
                                         }
@@ -624,7 +624,7 @@ fun SyncDrawer(
                                                                 Text(
                                                                     text = member.name ?: member.email ?: "Member",
                                                                     style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Bold),
-                                                                    color = MochiTheme.colorScheme.onSurface,
+                                                                    color = MochiTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                                                                     maxLines = 1,
                                                                 )
                                                                 if (!member.email.isNullOrBlank() && member.name != null) {

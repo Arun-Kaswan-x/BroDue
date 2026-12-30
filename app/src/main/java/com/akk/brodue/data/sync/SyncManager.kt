@@ -415,6 +415,7 @@ object SyncManager {
         val stored = PersonStore.load(context).firstOrNull { it.id == person.id } ?: person
         var cursor = stored.syncVersion
         var lastMembership: JSONObject? = null
+        var lastPersonJson: JSONObject? = null
         val changed = mutableListOf<Transaction>()
         val deletedIds = mutableListOf<String>()
         var pages = 0
@@ -422,6 +423,7 @@ object SyncManager {
             val (code, json) = call("GET", "/persons/${URLEncoder.encode(person.id, "UTF-8")}/sync?since=$cursor")
             if (code !in 200..299 || json == null) return@withContext null
             lastMembership = json.optJSONObject("myMembership") ?: lastMembership
+            lastPersonJson = json.optJSONObject("person") ?: lastPersonJson
             val array = json.optJSONArray("entries") ?: JSONArray()
             (0 until array.length()).forEach { i ->
                 val e = array.getJSONObject(i)
@@ -449,7 +451,7 @@ object SyncManager {
             cursor = json.optLong("cursor", cursor)
             if (!json.optBoolean("hasMore")) break
         }
-        val updated = lastMembership?.let { m ->
+        val withMembership = lastMembership?.let { m ->
             stored.copy(
                 syncVersion = cursor,
                 myRole = m.optString("role"),
@@ -458,6 +460,15 @@ object SyncManager {
                 myCanManageMembers = m.optBoolean("canManageMembers"),
             )
         } ?: stored.copy(syncVersion = cursor)
+        // Server person fields (name/mobile/currency/archived) win on pull.
+        val updated = lastPersonJson?.let { sp ->
+            withMembership.copy(
+                name = sp.optString("name", withMembership.name).ifBlank { withMembership.name },
+                mobile = sp.optString("mobile", withMembership.mobile),
+                currency = sp.optString("currency", withMembership.currency),
+                archived = sp.optBoolean("archived", withMembership.archived),
+            )
+        } ?: withMembership
         if (changed.isEmpty() && deletedIds.isEmpty()) {
             // Nothing moved entry-wise, but the cursor/membership may have
             // advanced (e.g. a permission change): persist just the person.
@@ -652,6 +663,27 @@ object SyncManager {
             outcome.version > person.syncVersion
         recordManualRefreshOutcome(key, changed)
         return ManualRefreshResult.Done
+    }
+
+    /** Owner-only person details update (name/mobile/currency/archived). */
+    suspend fun updatePersonDetails(context: Context, person: Person): SyncResult {
+        val body = JSONObject().apply {
+            put("opId", Uuid7.newId())
+            put("person", JSONObject().apply {
+                put("name", person.name)
+                put("mobile", person.mobile)
+                put("currency", person.currency)
+                put("archived", person.archived)
+            })
+        }
+        val (code, json) = call("PATCH", "/persons/${URLEncoder.encode(person.id, "UTF-8")}", body)
+        if (code == -1) return SyncResult(SyncStatus.NOT_SIGNED_IN)
+        if (code !in 200..299 || json == null) {
+            val error = json?.optString("error").orEmpty()
+            return SyncResult(if (error == "quota_full" || error == "quota_exceeded") SyncStatus.QUOTA_FULL else SyncStatus.FAILED)
+        }
+        val version = json.optJSONObject("person")?.optLong("version", 0L) ?: 0L
+        return SyncResult(SyncStatus.SYNCED, version)
     }
 
     suspend fun registerDevice(context: Context, token: String): Boolean {
