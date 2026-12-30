@@ -34,12 +34,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.akk.brodue.icons.ionicons.IonIcons
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akk.brodue.common.PersonInfoDrawer
+import com.akk.brodue.common.SyncDrawer
 import com.akk.brodue.common.pushOnce
 import com.akk.brodue.common.showArchiveUndoToast
 import com.akk.brodue.common.showRestoredToast
@@ -211,6 +213,7 @@ fun HomePage(
     // Drawers hosted directly on Home (opened by long-press on a person row).
     val shareSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Medium))
     val infoSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
+    val peopleSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
     var drawerPerson by remember { mutableStateOf<Person?>(null) }
     var archiveConfirmPerson by remember { mutableStateOf<Person?>(null) }
     var homeShareMode by remember { mutableStateOf(false) }
@@ -246,7 +249,7 @@ fun HomePage(
     SearchAutoFocusScript(
         searching = searchActive,
         rootRoute = rootRoute,
-        sheetStates = listOf(shareSheet, infoSheet, listsSheet, addMembersSheet),
+        sheetStates = listOf(shareSheet, infoSheet, listsSheet, addMembersSheet, peopleSheet),
     )
     val shareToast = rememberMochiToastState()
     val homeListState = rememberLazyListState()
@@ -286,7 +289,7 @@ fun HomePage(
                 shareSheet.show()
             }
             3 -> infoSheet.show()
-            4 -> archiveConfirmPerson = person
+            4 -> if (person.syncEnabled) peopleSheet.show() else archiveConfirmPerson = person
         }
     }
     MochiLazyLargeTitleScaffold(
@@ -538,6 +541,10 @@ fun HomePage(
             onArchived = { infoSheet.hide() },
             onArchiveUndoToast = { updated -> showArchiveUndoToast(shareToast, context, updated, onPersonUpdated) },
             onUnarchivedToast = { updated -> showRestoredToast(shareToast, updated) },
+        )
+        SyncDrawer(
+            sheetState = peopleSheet,
+            person = current,
         )
     }
 
@@ -1018,7 +1025,26 @@ private fun HomePersonRow(
                                         )
                                     },
                                 ),
-                            ),
+                            ).let { base ->
+                                // Synced persons cannot be archived: People (the
+                                // sync drawer) takes Archive's place instead.
+                                if (person.syncEnabled) {
+                                    (base.subList(0, 4) + MochiItem(
+                                        label = "People",
+                                        divider = true,
+                                        icon = { tint ->
+                                            Image(
+                                                imageVector = IonIcons.PeopleOutline,
+                                                contentDescription = null,
+                                                colorFilter = ColorFilter.tint(tint),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        },
+                                    )).toImmutableList()
+                                } else {
+                                    base
+                                }
+                            },
                             onItemClick = { index -> onAction(index) },
                             // Invisible 1dp accessory: mochi only places the menu above the
                             // lifted card when there is no accessory. With one present it

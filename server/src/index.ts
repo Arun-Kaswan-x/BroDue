@@ -203,7 +203,8 @@ const serializePerson = (r: Row) => ({
   name: r.name,
   mobile: r.mobile,
   currency: r.currency,
-  archived: r.archived === 1,
+  // Archive is a local-only feature: never synced to/from the database.
+  archived: false,
   balanceMinor: Number(r.recv_total_minor) - Number(r.sent_total_minor),
   recvTotalMinor: Number(r.recv_total_minor),
   sentTotalMinor: Number(r.sent_total_minor),
@@ -375,7 +376,7 @@ function parseSnapshot(body: any): { opId: string; person: any; entries: InEntry
   if (typeof p.name !== "string" || p.name.trim().length === 0 || p.name.length > 100) return null;
   if (typeof p.mobile !== "string" || p.mobile.length > 32) return null;
   if (typeof p.currency !== "string" || p.currency.length > 8) return null;
-  if (typeof p.archived !== "boolean") return null;
+  if (p.archived !== undefined && typeof p.archived !== "boolean") return null;
   if (!Array.isArray(body.entries) || body.entries.length > 5000) return null;
   const entries: InEntry[] = [];
   for (const e of body.entries) {
@@ -483,7 +484,7 @@ async function handleSnapshot(db: D1Database, user: AuthUser, personId: string, 
        SELECT ?, ?, ?, ?, ?, ?, 1, ?, ?
        WHERE EXISTS (SELECT 1 FROM users WHERE uid = ? AND last_quota_op_id = ?)
        ON CONFLICT(id) DO NOTHING`,
-      personId, user.uid, p.name, p.mobile, p.currency, p.archived ? 1 : 0, now, now, user.uid, opId,
+      personId, user.uid, p.name, p.mobile, p.currency, 0, now, now, user.uid, opId,
     ));
     stmts.push(stmt(
       db,
@@ -501,10 +502,10 @@ async function handleSnapshot(db: D1Database, user: AuthUser, personId: string, 
     if (gate) return gate;
     stmts.push(stmt(
       db,
-      `UPDATE persons SET name = ?, mobile = ?, currency = ?, archived = ?, updated_at = ?
+      `UPDATE persons SET name = ?, mobile = ?, currency = ?, updated_at = ?
        WHERE id = ? AND deleted_at IS NULL
          AND EXISTS (SELECT 1 FROM members WHERE person_id = ? AND uid = ? AND role = 'owner')`,
-      p.name, p.mobile, p.currency, p.archived ? 1 : 0, now, personId, personId, user.uid,
+      p.name, p.mobile, p.currency, now, personId, personId, user.uid,
     ));
   }
 
@@ -990,7 +991,8 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     return handleSnapshot(db, user, seg[1], body);
   }
 
-  // PATCH /persons/:id — owner-only person details (name/mobile/currency/archived)
+  // PATCH /persons/:id — owner-only person details (name/mobile/currency).
+  // Archived is local-only and never stored/synced (accepted-and-ignored if sent).
   if (method === "PATCH" && seg.length === 2 && seg[0] === "persons") {
     const personId = seg[1];
     const body: any = await req.json().catch(() => null);
@@ -999,7 +1001,7 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     if (typeof p.name !== "string" || p.name.trim().length === 0 || p.name.length > 100) return json({ error: "invalid_person" }, 400);
     if (typeof p.mobile !== "string" || p.mobile.length > 32) return json({ error: "invalid_person" }, 400);
     if (typeof p.currency !== "string" || p.currency.length > 8) return json({ error: "invalid_person" }, 400);
-    if (typeof p.archived !== "boolean") return json({ error: "invalid_person" }, 400);
+    if (p.archived !== undefined && typeof p.archived !== "boolean") return json({ error: "invalid_person" }, 400);
     await upsertUser(db, user);
     const membership = await getMembership(db, personId, user.uid);
     if (!membership) return json({ error: "forbidden" }, 403);
@@ -1012,11 +1014,11 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     const now = nowMs();
     const res = await stmt(
       db,
-      `UPDATE persons SET name = ?, mobile = ?, currency = ?, archived = ?, version = version + 1,
+      `UPDATE persons SET name = ?, mobile = ?, currency = ?, version = version + 1,
          updated_at = ?, last_op_id = ?
        WHERE id = ? AND deleted_at IS NULL AND ${ownerGuardSql}
          AND last_op_id IS NOT ?`,
-      p.name, p.mobile, p.currency, p.archived ? 1 : 0, now, opId, personId, personId, user.uid, opId,
+      p.name, p.mobile, p.currency, now, opId, personId, personId, user.uid, opId,
     ).run();
     const fresh = await firstRow(db, `SELECT * FROM persons WHERE id = ? AND deleted_at IS NULL`, personId);
     if (!fresh) return json({ error: "not_found" }, 404);

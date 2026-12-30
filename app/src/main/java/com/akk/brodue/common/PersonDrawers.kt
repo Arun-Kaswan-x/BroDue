@@ -1204,11 +1204,7 @@ internal fun showArchiveUndoToast(
         val restored = archivedPerson.copy(archived = false)
         PersonStore.save(context, PersonStore.load(context).map { if (it.id == archivedPerson.id) restored else it })
         onPersonUpdated(restored)
-        if (restored.syncEnabled) {
-            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                SyncManager.updatePersonDetails(context, restored)
-            }
-        }
+        // Archive is local-only: nothing to sync on undo.
     }
 }
 
@@ -1356,33 +1352,21 @@ internal fun PersonInfoContent(
     }
 
     // Archives/unarchives this person: only the archived flag changes; the person
-    // record and all transactions stay exactly as they are. Synced persons
-    // archive on the server first (owner-only), then apply locally.
+    // record and all transactions stay exactly as they are. Archive is a
+    // local-only feature (never stored on or fetched from the database),
+    // for synced and local persons alike.
     fun setPersonArchived(archived: Boolean) {
         val old = person
+        if (old.syncEnabled) return // synced persons cannot be archived until sync is off / group left
         if (old.archived == archived) return
-        val updated = old.copy(archived = archived)
-        fun applyLocal(saved: Person) {
-            PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
-            onPersonUpdated(saved)
-            if (archived) {
-                onArchiveUndoToast?.invoke(saved)
-                onArchived()
-            } else {
-                onUnarchivedToast?.invoke(saved)
-            }
-        }
-        if (!old.syncEnabled) {
-            applyLocal(updated)
-            return
-        }
-        scope.launch {
-            val result = SyncManager.updatePersonDetails(context, updated)
-            if (result.status == SyncStatus.SYNCED) {
-                applyLocal(updated.copy(syncVersion = result.version.coerceAtLeast(updated.syncVersion)))
-            } else {
-                shareToast.show(title = personSyncFailureTitle(result), durationMillis = 4000)
-            }
+        val saved = old.copy(archived = archived)
+        PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
+        onPersonUpdated(saved)
+        if (archived) {
+            onArchiveUndoToast?.invoke(saved)
+            onArchived()
+        } else {
+            onUnarchivedToast?.invoke(saved)
         }
     }
     MochiToastHost(state = shareToast)
@@ -1809,8 +1793,13 @@ internal fun PersonInfoContent(
             // Archive: single tap opens the confirmation popup (same as Home's).
             // Only sets the archived flag (person hidden from Home main list, kept
             // under Archived); no data is deleted.
-            if (person.isSyncOwner) {
+            // Archive is local-only, and locked entirely while synced:
+            // turn sync off (owner) or leave the group (member) first.
+            // The two states blur-crossfade into each other when sync toggles.
             var showArchiveConfirm by remember { mutableStateOf(false) }
+            var showSyncOffConfirm by remember { mutableStateOf(false) }
+            MochiBlurCrossfade(person.syncEnabled, modifier = Modifier.fillMaxWidth()) { synced ->
+                if (!synced) {
             MochiButton(
                 onClick = {
                     if (person.archived) {
@@ -1868,8 +1857,87 @@ internal fun PersonInfoContent(
                     ),
                 )
             }
+                } else {
+                // Synced persons can't be archived: owner disables sync,
+                // member leaves the group (both confirmed in a dialog).
+                val syncOffLabel = if (person.isSyncOwner) "Disable Sync" else "Leave the Group"
+                val syncOffIcon = if (person.isSyncOwner) IonIcons.CloudOfflineOutline else IonIcons.ExitOutline
+                val syncRed = LocalIosPalette.current.red
+                MochiButton(
+                    onClick = { showSyncOffConfirm = true },
+                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal).copy(
+                        container = syncRed.copy(alpha = 0.15f),
+                        content = syncRed,
+                        pressedContainer = syncRed.copy(alpha = 0.22f),
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                        .semantics { contentDescription = syncOffLabel },
+                ) {
+                    Image(
+                        imageVector = syncOffIcon,
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(LocalContentColor.current),
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = syncOffLabel,
+                        minFontScale = 0.99f,
+                    )
+                }
+                if (showSyncOffConfirm) {
+                    MochiDialog(
+                        visible = true,
+                        onDismissRequest = { showSyncOffConfirm = false },
+                        title = if (person.isSyncOwner) "Disable sync?" else "Leave the group?",
+                        message = if (person.isSyncOwner) {
+                            "Syncing will stop for \"${person.name}\". Its cloud copy will be removed for everyone in the group. A copy stays on this device."
+                        } else {
+                            "You will leave this group and lose access to its cloud data. A copy stays on this device."
+                        },
+                        colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+                        actions = persistentListOf(
+                            MochiDialogAction(
+                                label = "Cancel",
+                                role = MochiDialogActionRole.Cancel,
+                                onClick = { showSyncOffConfirm = false },
+                            ),
+                            MochiDialogAction(
+                                label = syncOffLabel,
+                                role = MochiDialogActionRole.Destructive,
+                                holdToConfirm = true,
+                                onClick = {
+                                    showSyncOffConfirm = false
+                                    scope.launch {
+                                        val result = SyncManager.unsyncPerson(context, person.id)
+                                        if (result.status == SyncStatus.SYNCED || result.status == SyncStatus.NOT_SIGNED_IN) {
+                                            val saved = person.copy(syncEnabled = false)
+                                            PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
+                                            onPersonUpdated(saved)
+                                            shareToast.show(
+                                                title = "${person.name} - Sync off",
+                                                icon = { tint ->
+                                                    Image(
+                                                        imageVector = syncOffIcon,
+                                                        contentDescription = null,
+                                                        colorFilter = ColorFilter.tint(tint),
+                                                        modifier = Modifier.size(24.dp),
+                                                    )
+                                                },
+                                                durationMillis = 3500,
+                                            )
+                                            onCloseSheet()
+                                        } else {
+                                            shareToast.show(title = "Couldn't turn off sync - try again", durationMillis = 4000)
+                                        }
+                                    }
+                                },
+                            ),
+                        ),
+                    )
+                }
             }
-        }
+                }
+            }
                     }
                 }
             }

@@ -59,7 +59,7 @@ object SyncManager {
                     put("name", person.name)
                     put("mobile", person.mobile)
                     put("currency", person.currency)
-                    put("archived", person.archived)
+                    // archived is local-only: never sent to the database.
                 })
                 put("entries", entriesJson)
             }
@@ -322,7 +322,7 @@ object SyncManager {
                 name = p.optString("name"),
                 mobile = p.optString("mobile"),
                 currency = p.optString("currency", "₹"),
-                archived = p.optBoolean("archived"),
+                archived = false, // local-only: never fetched from the server
                 id = personId,
                 syncEnabled = true,
             )
@@ -466,7 +466,7 @@ object SyncManager {
                 name = sp.optString("name", withMembership.name).ifBlank { withMembership.name },
                 mobile = sp.optString("mobile", withMembership.mobile),
                 currency = sp.optString("currency", withMembership.currency),
-                archived = sp.optBoolean("archived", withMembership.archived),
+                // archived intentionally not applied: it is local-only.
             )
         } ?: withMembership
         if (changed.isEmpty() && deletedIds.isEmpty()) {
@@ -673,7 +673,7 @@ object SyncManager {
                 put("name", person.name)
                 put("mobile", person.mobile)
                 put("currency", person.currency)
-                put("archived", person.archived)
+                // archived is local-only: never sent to the database.
             })
         }
         val (code, json) = call("PATCH", "/persons/${URLEncoder.encode(person.id, "UTF-8")}", body)

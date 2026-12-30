@@ -3,6 +3,7 @@
 
 package com.akk.brodue.common
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.isSyncOwner
 import kotlinx.collections.immutable.persistentListOf
@@ -85,7 +88,7 @@ import ui.feice.mochi.theme.MochiTheme
 private const val SyncRootRoute = "sync-root"
 private const val MemberRoute = "member-detail"
 
-private fun memberBadge(member: SyncManager.MemberProfile): String = when {
+private fun memberRoleName(member: SyncManager.MemberProfile): String = when {
     member.role == "owner" -> "Owner"
     (member.canCreate || member.editScope > 0) && member.canManageMembers -> "Writer · Manager"
     member.canCreate || member.editScope > 0 -> "Writer"
@@ -617,10 +620,15 @@ fun SyncDrawer(
                                                                 syncNav.pushOnce(MemberRoute)
                                                             }
                                                         } else {
-                                                            null
+                                                            {
+                                                                syncToast.show(title = memberRoleName(member), durationMillis = 2000)
+                                                            }
                                                         },
                                                         titleTrailing = {
-                                                            Column(horizontalAlignment = Alignment.Start) {
+                                                            Column(
+                                                                horizontalAlignment = Alignment.Start,
+                                                                modifier = Modifier.offset(x = (-6).dp),
+                                                            ) {
                                                                 Text(
                                                                     text = member.name ?: member.email ?: "Member",
                                                                     style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Bold),
@@ -638,24 +646,58 @@ fun SyncDrawer(
                                                             }
                                                         },
                                                         trailing = {
-                                                            Text(
-                                                                text = memberBadge(member),
-                                                                style = MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
-                                                                color = MochiTheme.colorScheme.primary,
-                                                                maxLines = 1,
-                                                            )
+                                                            // Icon-only role: key = owner, pencil = writer,
+                                                            // people = manager, person-circle = viewer.
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                            ) {
+                                                                if (member.role == "owner") {
+                                                                    Image(
+                                                                        imageVector = IonIcons.PersonCircleOutline,
+                                                                        contentDescription = "Owner",
+                                                                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MochiTheme.colorScheme.primary),
+                                                                        modifier = Modifier.size(19.dp),
+                                                                    )
+                                                                } else {
+                                                                    val isWriter = member.canCreate || member.editScope > 0
+                                                                    if (isWriter) {
+                                                                        Image(
+                                                                            imageVector = IonIcons.CreateOutline,
+                                                                            contentDescription = "Writer",
+                                                                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                                                                                if (MochiTheme.colorScheme.isDark) {
+                                                                                    Color(0xFFE8B93C).copy(alpha = 0.8f)
+                                                                                } else {
+                                                                                    Color(0xFF8A6D00).copy(alpha = 0.85f)
+                                                                                },
+                                                                            ),
+                                                                            modifier = Modifier.size(19.dp),
+                                                                        )
+                                                                    }
+                                                                    if (member.canManageMembers) {
+                                                                        Image(
+                                                                            imageVector = IonIcons.PeopleOutline,
+                                                                            contentDescription = "Manager",
+                                                                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MochiTheme.colorScheme.primary),
+                                                                            modifier = Modifier.size(19.dp),
+                                                                        )
+                                                                    }
+                                                                    // Viewer: no icon.
+                                                                }
+                                                            }
                                                         },
                                                         leadingStyle = MochiListLeadingStyle.Tile,
-                                                        leadingSize = 40.dp,
+                                                        leadingSize = 34.dp,
                                                         leading = {
                                                             Box {
-                                                                MochiAvatar(initials = memberInitials(member), size = 40.dp)
+                                                                MochiAvatar(initials = memberInitials(member), size = 34.dp)
                                                                 if (!member.photoUrl.isNullOrBlank()) {
                                                                     AsyncImage(
                                                                         model = member.photoUrl,
                                                                         contentDescription = member.name,
                                                                         contentScale = ContentScale.Crop,
-                                                                        modifier = Modifier.size(40.dp).clip(CircleShape),
+                                                                        modifier = Modifier.size(34.dp).clip(CircleShape),
                                                                     )
                                                                 }
                                                             }
