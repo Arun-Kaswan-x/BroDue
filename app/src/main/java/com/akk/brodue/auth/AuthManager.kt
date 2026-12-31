@@ -11,7 +11,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
@@ -41,9 +40,10 @@ fun FirebaseUser.toAccountInfo(): AccountInfo = AccountInfo(
 /**
  * Google sign-in through Firebase Auth.
  *
- * One tap starts Credential Manager. Returning users go straight through when
- * Google already authorized BroDue; first sign-in shows the account picker.
- * Firebase then keeps the session and refreshes its ID token on its own, so
+ * One tap starts Credential Manager with the full account picker (all
+ * device accounts, not only previously authorized ones), so the user picks
+ * the account on every sign-in. Firebase then keeps the session and
+ * refreshes its ID token on its own, so
  * later calls (including future backend calls) need no user interaction.
  *
  * Backend contract for the future Cloudflare Worker: the app sends the
@@ -77,12 +77,7 @@ object AuthManager {
         }
         val manager = CredentialManager.create(activity)
         val credential = try {
-            try {
-                manager.getCredential(activity, request(serverClientId, authorizedOnly = true)).credential
-            } catch (e: NoCredentialException) {
-                // First sign-in on this device: no authorized account to reuse yet.
-                manager.getCredential(activity, request(serverClientId, authorizedOnly = false)).credential
-            }
+            manager.getCredential(activity, request(serverClientId, authorizedOnly = false)).credential
         } catch (e: GetCredentialCancellationException) {
             throw CancellationException("Sign-in cancelled")
         }
