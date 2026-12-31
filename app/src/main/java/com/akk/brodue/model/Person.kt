@@ -27,11 +27,14 @@ data class Person(
     val sharedAsMe: Boolean = false,
     val ownerName: String = "",
     val ownerPhotoUrl: String = "",
+    // Frozen detached copy (sync disabled / kicked / left): viewable locally
+    // but nothing may be added, edited, or deleted — not even locally.
+    val frozen: Boolean = false,
 )
 
 /** Whether this device's user may add entries to this person. */
 val Person.canAddEntries: Boolean
-    get() = !syncEnabled || myRole.isBlank() || myRole == "owner" || myCanCreate
+    get() = !frozen && (!syncEnabled || myRole.isBlank() || myRole == "owner" || myCanCreate)
 
 /** True when a joined member should see this person as the owner's profile. */
 val Person.showsAsOwner: Boolean
@@ -55,6 +58,7 @@ val Person.isSyncOwner: Boolean
 
 /** Whether this device's user may edit/delete [tx] under their entry scope. */
 fun Person.canEditEntry(tx: Transaction, currentUid: String?): Boolean {
+    if (frozen) return false
     if (!syncEnabled || isSyncOwner) return true
     return when (myEditScope) {
         2 -> true

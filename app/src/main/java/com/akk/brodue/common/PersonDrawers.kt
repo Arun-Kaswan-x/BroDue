@@ -1328,6 +1328,7 @@ internal fun PersonInfoContent(
     // reaches every device; the edit page stays open on failure for retry.
     fun savePersonEdit() {
         val old = person
+        if (old.frozen) return
         val updated = old.copy(
             name = editName.trim(),
             mobile = editMobile.trim(),
@@ -1578,8 +1579,9 @@ internal fun PersonInfoContent(
                             },
                             actions = {
                                 // Edit button like the entry drawer's: create icon only.
-                                // Owner-only on synced persons (viewers/writers don't see it).
-                                if (person.isSyncOwner) {
+                                // Owner-only on synced persons (viewers/writers don't see it);
+                                // frozen detached copies are read-only too.
+                                if (person.isSyncOwner && !person.frozen) {
                                 MochiBarIconButton(
                                     onClick = {
                                         personEditSaving = false
@@ -1859,6 +1861,7 @@ internal fun PersonInfoContent(
             // The two states blur-crossfade into each other when sync toggles.
             var showArchiveConfirm by remember { mutableStateOf(false) }
             var showSyncOffConfirm by remember { mutableStateOf(false) }
+            var syncOffInProgress by remember { mutableStateOf(false) }
             MochiBlurCrossfade(person.syncEnabled, modifier = Modifier.fillMaxWidth()) { synced ->
                 if (!synced) {
             MochiButton(
@@ -1948,7 +1951,7 @@ internal fun PersonInfoContent(
                 if (showSyncOffConfirm) {
                     MochiDialog(
                         visible = true,
-                        onDismissRequest = { showSyncOffConfirm = false },
+                        onDismissRequest = { if (!syncOffInProgress) showSyncOffConfirm = false },
                         title = if (person.isSyncOwner) "Disable sync?" else "Leave the group?",
                         message = if (person.isSyncOwner) {
                             "Syncing will stop for \"${person.name}\". Its cloud copy will be removed for everyone in the group. A copy stays on this device."
@@ -1960,18 +1963,35 @@ internal fun PersonInfoContent(
                             MochiDialogAction(
                                 label = "Cancel",
                                 role = MochiDialogActionRole.Cancel,
-                                onClick = { showSyncOffConfirm = false },
+                                onClick = { if (!syncOffInProgress) showSyncOffConfirm = false },
                             ),
                             MochiDialogAction(
-                                label = syncOffLabel,
+                                label = if (syncOffInProgress) {
+                                    if (person.isSyncOwner) "Disabling…" else "Leaving…"
+                                } else {
+                                    syncOffLabel
+                                },
                                 role = MochiDialogActionRole.Destructive,
                                 holdToConfirm = true,
                                 onClick = {
-                                    showSyncOffConfirm = false
+                                    if (syncOffInProgress) return@MochiDialogAction
+                                    syncOffInProgress = true
                                     scope.launch {
+                                        val storedPerson = PersonStore.load(context).firstOrNull { it.id == person.id } ?: person
+                                        if (!SyncManager.fetchPendingBeforeDetach(context, storedPerson)) {
+                                            syncOffInProgress = false
+                                            showSyncOffConfirm = false
+                                            shareToast.show(
+                                                title = "Couldn't fetch latest entries - check your internet and try again",
+                                                durationMillis = 4000,
+                                            )
+                                            return@launch
+                                        }
                                         val result = SyncManager.unsyncPerson(context, person.id)
+                                        syncOffInProgress = false
+                                        showSyncOffConfirm = false
                                         if (result.status == SyncStatus.SYNCED || result.status == SyncStatus.NOT_SIGNED_IN) {
-                                            val saved = person.copy(syncEnabled = false)
+                                            val saved = storedPerson.copy(syncEnabled = false, frozen = true)
                                             PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
                                             onPersonUpdated(saved)
                                             shareToast.show(

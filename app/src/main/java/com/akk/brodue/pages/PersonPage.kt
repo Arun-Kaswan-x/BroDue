@@ -140,6 +140,7 @@ import com.akk.brodue.model.Person
 import com.akk.brodue.model.canAddEntries
 import com.akk.brodue.model.effectiveDisplayName
 import com.akk.brodue.model.canEditEntry
+import com.akk.brodue.model.isSyncOwner
 import com.akk.brodue.model.key
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListCard
@@ -313,6 +314,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     var syncInProgress by remember { mutableStateOf(false) }
     // Sync-off confirmation dialog (same dropdown item, shown when already synced).
     var showSyncOffDialog by remember { mutableStateOf(false) }
+    var syncOffInProgress by remember { mutableStateOf(false) }
     // True while a synced entry save is uploading: Save shows its loading state.
     var entrySaving by remember { mutableStateOf(false) }
     var sortExpanded by rememberSaveable { mutableStateOf(false) }
@@ -354,10 +356,19 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     LaunchedEffect(person?.id) {
         val current = person ?: return@LaunchedEffect
         if (!current.syncEnabled) return@LaunchedEffect
-        val outcome = SyncManager.pullAndApply(context, current)
-        if (outcome != null && (outcome.changedEntries.isNotEmpty() || outcome.deletedIds.isNotEmpty() || outcome.version != current.syncVersion)) {
-            transactions = TransactionStore.load(context, personKey)
-            PersonStore.load(context).firstOrNull { it.id == current.id }?.let { onPersonUpdated(it) }
+        when (val result = SyncManager.pullAndApplyResult(context, current)) {
+            is SyncManager.PullResult.Applied -> {
+                val outcome = result.outcome
+                if (outcome.changedEntries.isNotEmpty() || outcome.deletedIds.isNotEmpty() || outcome.version != current.syncVersion) {
+                    transactions = TransactionStore.load(context, personKey)
+                    PersonStore.load(context).firstOrNull { it.id == current.id }?.let { onPersonUpdated(it) }
+                }
+            }
+            SyncManager.PullResult.Gone -> {
+                // Kicked/removed/group disabled: copy was frozen by the pull.
+                PersonStore.load(context).firstOrNull { it.id == current.id }?.let { onPersonUpdated(it) }
+            }
+            SyncManager.PullResult.Failed -> Unit
         }
     }
 
@@ -497,6 +508,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     }
 
     fun saveSendReceive(onDone: () -> Unit) {
+        if (person?.frozen == true) return
         val updated = Transaction(
             type = sheetType.ifBlank { "Send" },
             amount = amountToLong(amount),
@@ -583,6 +595,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     }
 
     fun saveEntry(onDone: () -> Unit) {
+        if (person?.frozen == true) return
         val updated = Transaction(
             type = entrySheetType.ifBlank { "Send" },
             amount = amountToLong(entryAmount),
@@ -794,9 +807,19 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                         MochiActivityIndicator(size = 20.dp, color = tint)
                                     } else {
                                         Image(
-                                            imageVector = if (person?.syncEnabled == true) IonIcons.CloudOutline else IonIcons.CloudUploadOutline,
+                                            imageVector = when {
+                                                person?.frozen == true -> IonIcons.CloudOfflineOutline
+                                                person?.syncEnabled == true -> IonIcons.CloudOutline
+                                                else -> IonIcons.CloudUploadOutline
+                                            },
                                             contentDescription = null,
-                                            colorFilter = ColorFilter.tint(tint),
+                                            colorFilter = ColorFilter.tint(
+                                                if (person?.frozen == true) {
+                                                    MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                                } else {
+                                                    tint
+                                                },
+                                            ),
                                             modifier = Modifier.size(24.dp),
                                         )
                                     }
@@ -870,6 +893,21 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                         )
                                     },
                                 )).toImmutableList()
+                            } else if (person?.frozen == true) {
+                                // Frozen temp copy: no Sync item at all — it can
+                                // never be re-synced. Share/Download/Graph/Info only.
+                                (base.subList(0, 3) + MochiItem(
+                                    label = "Info",
+                                    divider = true,
+                                    icon = { tint ->
+                                        Image(
+                                            imageVector = IonIcons.InformationCircleOutline,
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(tint),
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    },
+                                )).toImmutableList()
                             } else {
                                 // Non-synced: Sync at the very top, divider after
                                 // it (on Share), and a divider above Info.
@@ -903,7 +941,21 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                         },
                         selectedIndex = -1,
                         onItemClick = { index ->
-                            if (person?.syncEnabled == true) {
+                            if (person?.frozen == true) {
+                                // Frozen menu has no Sync item: Share/Download/Graph/Info.
+                                when (index) {
+                                    0 -> {
+                                        shareDownloadMode = false
+                                        shareSheet.show()
+                                    }
+                                    1 -> {
+                                        shareDownloadMode = true
+                                        shareSheet.show()
+                                    }
+                                    2 -> graphSheet.show()
+                                    3 -> infoSheet.show()
+                                }
+                            } else if (person?.syncEnabled == true) {
                                 // Index 0 is the Sort by submenu (its picks fire
                                 // their own onClick), so actions start at 1.
                                 when (index) {
@@ -1924,7 +1976,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     }
 
     // Sync confirmation (info dropdown -> Sync): Yes opts in only this person.
-    if (showSyncDialog) {
+    // Frozen temp copies never show it (and SyncManager refuses them too).
+    if (showSyncDialog && person?.frozen != true) {
         person?.let { currentPerson ->
             MochiDialog(
                 visible = true,
@@ -1965,6 +2018,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                     if (stored != null) {
                                         val updatedPerson = stored.copy(
                                             syncEnabled = true,
+                                            frozen = false,
                                             syncVersion = result.version.coerceAtLeast(stored.syncVersion),
                                             myRole = "owner",
                                             myCanCreate = true,
@@ -2012,7 +2066,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
         person?.let { currentPerson ->
             MochiDialog(
                 visible = true,
-                onDismissRequest = { showSyncOffDialog = false },
+                onDismissRequest = { if (!syncOffInProgress) showSyncOffDialog = false },
                 title = "Turn off sync?",
                 message = "Syncing will stop for ${currentPerson.name}. Its cloud copy will be removed for everyone in the group. A copy stays on this device.",
                 colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
@@ -2020,18 +2074,36 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     MochiDialogAction(
                         label = "Cancel",
                         role = MochiDialogActionRole.Cancel,
-                        onClick = { showSyncOffDialog = false },
+                        onClick = { if (!syncOffInProgress) showSyncOffDialog = false },
                     ),
                     MochiDialogAction(
-                        label = "Sync Off",
+                        label = if (syncOffInProgress) {
+                            if (currentPerson.isSyncOwner) "Disabling…" else "Leaving…"
+                        } else {
+                            "Sync Off"
+                        },
                         role = MochiDialogActionRole.Destructive,
                         onClick = {
-                            showSyncOffDialog = false
+                            if (syncOffInProgress) return@MochiDialogAction
+                            syncOffInProgress = true
                             syncScope.launch {
+                                val storedPerson = PersonStore.load(context).firstOrNull { it.id == currentPerson.id } ?: currentPerson
+                                if (!SyncManager.fetchPendingBeforeDetach(context, storedPerson)) {
+                                    syncOffInProgress = false
+                                    showSyncOffDialog = false
+                                    undoToastState.show(
+                                        title = "Couldn't fetch latest entries - check your internet and try again",
+                                        durationMillis = 4000,
+                                    )
+                                    return@launch
+                                }
+                                transactions = TransactionStore.load(context, personKey)
                                 val result = SyncManager.unsyncPerson(context, currentPerson.id)
+                                syncOffInProgress = false
+                                showSyncOffDialog = false
                                 if (result.status == SyncStatus.SYNCED || result.status == SyncStatus.NOT_SIGNED_IN) {
                                     if (currentPerson.syncEnabled) {
-                                        val updated = currentPerson.copy(syncEnabled = false)
+                                        val updated = storedPerson.copy(syncEnabled = false, frozen = true)
                                         PersonStore.save(context, PersonStore.load(context).map { if (it.key == updated.key) updated else it })
                                         onPersonUpdated(updated)
                                     }
@@ -2039,7 +2111,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                         title = "${currentPerson.name} - Sync off",
                                         icon = { tint ->
                                             Image(
-                                                imageVector = IonIcons.CloudOutline,
+                                                imageVector = IonIcons.CloudOfflineOutline,
                                                 contentDescription = null,
                                                 colorFilter = ColorFilter.tint(tint),
                                                 modifier = Modifier.size(24.dp),

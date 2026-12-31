@@ -309,6 +309,7 @@ fun LogsPage(
 
     fun saveEntry() {
         val person = editingPerson ?: return
+        if (person.frozen) return
         val old = editingTx ?: return
         val updated = Transaction(
             type = entrySheetType.ifBlank { "Send" },
@@ -631,6 +632,7 @@ fun LogsPage(
                         onClick = { openEntry(person, tx) },
                         onLongPressEdit = { openEntry(person, tx, editing = true) },
                         onLongPressDelete = { deleteConfirmEntry = person to tx },
+                        showLongPressMenu = person.canEditEntry(tx, AuthManager.currentAccount()?.uid),
                         authorName = if (person.syncEnabled) tx.updatedByName.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
                                 AuthManager.currentAccount()?.name.orEmpty()

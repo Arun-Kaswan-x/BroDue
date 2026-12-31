@@ -43,13 +43,19 @@ class SyncWorker(
             ?: return Result.success()
         if (!person.syncEnabled) return Result.success()
 
-        val outcome = SyncManager.pullAndApply(applicationContext, person) ?: return Result.retry()
-        if (outcome.changedEntries.isEmpty() && outcome.deletedIds.isEmpty()) return Result.success()
-
-        if (!isAppInForeground(applicationContext)) {
-            postNotification(personId, person.effectiveDisplayName, person.currency, outcome, inputData.getString(KEY_ACTOR_NAME))
+        return when (val result = SyncManager.pullAndApplyResult(applicationContext, person)) {
+            is SyncManager.PullResult.Applied -> {
+                val outcome = result.outcome
+                if (outcome.changedEntries.isNotEmpty() || outcome.deletedIds.isNotEmpty()) {
+                    if (!isAppInForeground(applicationContext)) {
+                        postNotification(personId, person.effectiveDisplayName, person.currency, outcome, inputData.getString(KEY_ACTOR_NAME))
+                    }
+                }
+                Result.success()
+            }
+            SyncManager.PullResult.Gone -> Result.success()
+            SyncManager.PullResult.Failed -> Result.retry()
         }
-        return Result.success()
     }
 
     private fun isAppInForeground(context: Context): Boolean {

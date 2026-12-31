@@ -34,6 +34,8 @@ object SyncManager {
 
     suspend fun syncPerson(context: Context, person: Person, transactions: List<Transaction>): SyncResult =
         withContext(Dispatchers.IO) {
+            // Frozen temp copies can never be re-synced in place.
+            if (person.frozen) return@withContext SyncResult(SyncStatus.FORBIDDEN)
             val token = try {
                 AuthManager.idToken()
             } catch (_: Exception) {
@@ -390,6 +392,8 @@ object SyncManager {
 
     /** Pushes exactly one entry change (upsert or delete) — nothing more. */
     suspend fun pushEntry(context: Context, person: Person, entry: Transaction, deleted: Boolean = false): SyncResult {
+        // Frozen temp copies can never push entries.
+        if (person.frozen) return SyncResult(SyncStatus.FORBIDDEN)
         val op = if (deleted) {
             JSONObject().apply {
                 put("action", "delete")
@@ -422,13 +426,24 @@ object SyncManager {
         return if (applied >= 1) SyncResult(SyncStatus.SYNCED, version) else SyncResult(SyncStatus.FAILED, version)
     }
 
+    sealed interface PullResult {
+        data class Applied(val outcome: PullOutcome) : PullResult
+        // Server no longer has this person for this user (kicked/removed/group
+        // disabled): the local copy has been frozen read-only.
+        data object Gone : PullResult
+        data object Failed : PullResult
+    }
+
     /**
      * Pulls only entries newer than the person's stored syncVersion, applies
      * them to the local stores, and advances the cursor. All-or-nothing:
-     * stores are written only after every page arrived.
+     * stores are written only after every page arrived. A 403/404 from the
+     * server (kicked, removed, or group disabled) freezes the local copy.
      */
-    suspend fun pullAndApply(context: Context, person: Person): PullOutcome? = withContext(Dispatchers.IO) {
+    suspend fun pullAndApplyResult(context: Context, person: Person): PullResult = withContext(Dispatchers.IO) {
         val stored = PersonStore.load(context).firstOrNull { it.id == person.id } ?: person
+        // Frozen temp copies stay detached: no pull, no unfreezing.
+        if (stored.frozen) return@withContext PullResult.Failed
         var cursor = stored.syncVersion
         var lastMembership: JSONObject? = null
         var lastPersonJson: JSONObject? = null
@@ -437,7 +452,17 @@ object SyncManager {
         var pages = 0
         while (pages++ < 20) {
             val (code, json) = call("GET", "/persons/${URLEncoder.encode(person.id, "UTF-8")}/sync?since=$cursor")
-            if (code !in 200..299 || json == null) return@withContext null
+            if (code !in 200..299 || json == null) {
+                val gone = code == 404 || (code == 403 && json?.optString("error") == "forbidden")
+                if (gone) {
+                    if (stored.syncEnabled || stored.syncVersion > 0) {
+                        val frozenCopy = stored.copy(syncEnabled = false, frozen = true)
+                        PersonStore.save(context, PersonStore.load(context).map { if (it.id == frozenCopy.id) frozenCopy else it })
+                    }
+                    return@withContext PullResult.Gone
+                }
+                return@withContext PullResult.Failed
+            }
             lastMembership = json.optJSONObject("myMembership") ?: lastMembership
             lastPersonJson = json.optJSONObject("person") ?: lastPersonJson
             val array = json.optJSONArray("entries") ?: JSONArray()
@@ -475,12 +500,13 @@ object SyncManager {
         val withMembership = lastMembership?.let { m ->
             stored.copy(
                 syncVersion = cursor,
+                frozen = false,
                 myRole = m.optString("role"),
                 myCanCreate = m.optBoolean("canCreate"),
                 myEditScope = m.optInt("editScope"),
                 myCanManageMembers = m.optBoolean("canManageMembers"),
             )
-        } ?: stored.copy(syncVersion = cursor)
+        } ?: stored.copy(syncVersion = cursor, frozen = false)
         // Server person fields (name/mobile/currency/archived) win on pull.
         val updated = lastPersonJson?.let { sp ->
             withMembership.copy(
@@ -499,7 +525,7 @@ object SyncManager {
             if (updated != stored) {
                 PersonStore.save(context, PersonStore.load(context).map { if (it.id == updated.id) updated else it })
             }
-            return@withContext PullOutcome(emptyList(), emptyList(), cursor)
+            return@withContext PullResult.Applied(PullOutcome(emptyList(), emptyList(), cursor))
         }
         val local = TransactionStore.load(context, stored.key).toMutableList()
         changed.forEach { tx ->
@@ -511,8 +537,15 @@ object SyncManager {
         }
         TransactionStore.save(context, stored.key, local)
         PersonStore.save(context, PersonStore.load(context).map { if (it.id == updated.id) updated else it })
-        PullOutcome(changed, deletedIds, cursor)
+        PullResult.Applied(PullOutcome(changed, deletedIds, cursor))
     }
+
+    suspend fun pullAndApply(context: Context, person: Person): PullOutcome? =
+        (pullAndApplyResult(context, person) as? PullResult.Applied)?.outcome
+
+    /** Pulls latest entries before detach (unsync/leave); true when safe to proceed. */
+    suspend fun fetchPendingBeforeDetach(context: Context, person: Person): Boolean =
+        pullAndApplyResult(context, person) != PullResult.Failed
 
     /**
      * Restores this account's synced persons into the local stores (the
@@ -544,6 +577,7 @@ object SyncManager {
                         changed = true
                     }
                 }
+                local.frozen -> Unit // detached temp copy: never auto-resynced on restore
                 local.syncVersion < serverVersion -> {
                     val outcome = pullAndApply(context, local.copy(syncEnabled = true))
                     if (outcome != null) {
@@ -562,6 +596,7 @@ object SyncManager {
                     val enabled = if (membership != null) {
                         local.copy(
                             syncEnabled = true,
+                            frozen = false,
                             myRole = membership.optString("role"),
                             myCanCreate = membership.optBoolean("canCreate"),
                             myEditScope = membership.optInt("editScope"),
@@ -571,7 +606,7 @@ object SyncManager {
                             ownerPhotoUrl = sp.optNullableString("ownerPhotoUrl") ?: local.ownerPhotoUrl,
                         )
                     } else {
-                        local.copy(syncEnabled = true)
+                        local.copy(syncEnabled = true, frozen = false)
                     }
                     PersonStore.save(context, PersonStore.load(context).map { if (it.id == pid) enabled else it })
                     changed = true
@@ -580,13 +615,15 @@ object SyncManager {
         }
 
         // Server no longer has these (unsynced/deleted/removed while away):
-        // purge local copies that provably lived on the server (version > 0).
+        // freeze the local copies read-only instead of deleting them.
         val currentLocal = PersonStore.load(context)
         val gone = currentLocal.filter { it.syncEnabled && it.syncVersion > 0 && it.id !in serverIds }
         if (gone.isNotEmpty()) {
             val goneIds = gone.map { it.id }.toSet()
-            gone.forEach { TransactionStore.remove(context, it.key) }
-            PersonStore.save(context, currentLocal.filter { it.id !in goneIds })
+            PersonStore.save(
+                context,
+                currentLocal.map { if (it.id in goneIds) it.copy(syncEnabled = false, frozen = true) else it },
+            )
             changed = true
         }
         if (changed) RestoreOutcome.CHANGED else RestoreOutcome.UNCHANGED
@@ -680,16 +717,25 @@ object SyncManager {
         if (!person.syncEnabled) return ManualRefreshResult.Failed
         val key = "person:${person.id}"
         if (tryAcquireManualRefresh(key) > 0L) return rateLimitedResult(key)
-        val outcome = pullAndApply(context, person)
-        if (outcome == null) {
-            recordManualRefreshOutcome(key, changed = false)
-            return ManualRefreshResult.Failed
+        return when (val result = pullAndApplyResult(context, person)) {
+            is PullResult.Applied -> {
+                val outcome = result.outcome
+                val changed = outcome.changedEntries.isNotEmpty() ||
+                    outcome.deletedIds.isNotEmpty() ||
+                    outcome.version > person.syncVersion
+                recordManualRefreshOutcome(key, changed)
+                ManualRefreshResult.Done
+            }
+            PullResult.Gone -> {
+                // Discovered kicked/removed/disabled: local copy now frozen.
+                recordManualRefreshOutcome(key, changed = true)
+                ManualRefreshResult.Done
+            }
+            PullResult.Failed -> {
+                recordManualRefreshOutcome(key, changed = false)
+                ManualRefreshResult.Failed
+            }
         }
-        val changed = outcome.changedEntries.isNotEmpty() ||
-            outcome.deletedIds.isNotEmpty() ||
-            outcome.version > person.syncVersion
-        recordManualRefreshOutcome(key, changed)
-        return ManualRefreshResult.Done
     }
 
     /** Owner-only person details update (name/mobile/currency/sharedAsMe). */

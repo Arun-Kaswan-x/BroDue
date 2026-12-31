@@ -48,6 +48,7 @@ import com.akk.brodue.common.showRestoredToast
 import com.akk.brodue.common.ShareDownloadDrawer
 import com.akk.brodue.data.PersonStore
 import coil.compose.AsyncImage
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.model.effectiveDisplayName
@@ -1128,9 +1129,12 @@ private fun HomePersonRow(
                             if (rootRoute == "home" && isHomeTabSelected) displayedBalance = actualBalance
                         }
                         val symbol = person.currency.ifBlank { "₹" }
+                        // Frozen temp copies: same faded strength, but the
+                        // red/green meaning stays correct (positive green,
+                        // negative red, faded in both cases).
                         val balanceColor = when {
-                            displayedBalance > 0 -> palette.green
-                            displayedBalance < 0 -> palette.red
+                            displayedBalance > 0 -> if (person.frozen) palette.green.copy(alpha = 0.6f) else palette.green
+                            displayedBalance < 0 -> if (person.frozen) palette.red.copy(alpha = 0.6f) else palette.red
                             else -> MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         }
                         val animatedBalanceColor by animateColorAsState(
@@ -1287,19 +1291,32 @@ private fun PersonRowContent(
                         lineHeight = 24.sp,
                     ),
                     // Favorites get a very subtle gold tint on their name.
-                    color = if (person.favorite) {
-                        if (MochiTheme.colorScheme.isDark) Color(0xFFE8B93C).copy(alpha = 0.8f) else Color(0xFF8A6D00).copy(alpha = 0.85f)
-                    } else {
-                        MochiTheme.colorScheme.onSurface
+                    // Frozen temp copies are faded — a starred temp person
+                    // keeps the gold tint, just faded with everything else.
+                    color = when {
+                        person.frozen && person.favorite -> {
+                            if (MochiTheme.colorScheme.isDark) Color(0xFFE8B93C).copy(alpha = 0.48f) else Color(0xFF8A6D00).copy(alpha = 0.51f)
+                        }
+                        person.frozen -> MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        person.favorite -> {
+                            if (MochiTheme.colorScheme.isDark) Color(0xFFE8B93C).copy(alpha = 0.8f) else Color(0xFF8A6D00).copy(alpha = 0.85f)
+                        }
+                        else -> MochiTheme.colorScheme.onSurface
                     },
                     maxLines = 1,
                 )
-                if (person.syncEnabled) {
+                if (person.syncEnabled || person.frozen) {
                     Spacer(Modifier.width(6.dp))
                     Image(
-                        imageVector = IonIcons.CloudOutline,
-                        contentDescription = "Synced",
-                        colorFilter = ColorFilter.tint(MochiTheme.colorScheme.onSurfaceVariant),
+                        imageVector = if (person.frozen) IonIcons.CloudOfflineOutline else IonIcons.CloudOutline,
+                        contentDescription = if (person.frozen) "Detached copy" else "Synced",
+                        colorFilter = ColorFilter.tint(
+                            if (person.frozen) {
+                                MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            } else {
+                                MochiTheme.colorScheme.onSurfaceVariant
+                            },
+                        ),
                         modifier = Modifier.size(17.dp),
                     )
                 }
@@ -1322,7 +1339,8 @@ private fun PersonRowContent(
         leadingStyle = MochiListLeadingStyle.Tile,
         leadingSize = 40.dp,
         leading = {
-            Box {
+            // Frozen temp copies: avatar faded like the name/icon/amount.
+            Box(modifier = if (person.frozen) Modifier.alpha(0.6f) else Modifier) {
                 MochiAvatar(
                     initials = initials,
                     size = 40.dp,

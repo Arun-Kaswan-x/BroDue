@@ -61,6 +61,7 @@ object BackupStore {
                     put("sharedAsMe", person.sharedAsMe)
                     put("ownerName", person.ownerName)
                     put("ownerPhotoUrl", person.ownerPhotoUrl)
+                    put("frozen", person.frozen)
                 },
             )
             val txs = TransactionStore.load(context, person.key)
@@ -310,6 +311,7 @@ object BackupStore {
                     sharedAsMe = obj.optBoolean("sharedAsMe", false),
                     ownerName = obj.optString("ownerName", ""),
                     ownerPhotoUrl = obj.optString("ownerPhotoUrl", ""),
+                    frozen = obj.optBoolean("frozen", false),
                 )
             }
             val currentPeople = PersonStore.load(context)

@@ -36,6 +36,7 @@ object PersonStore {
                     sharedAsMe = obj.optBoolean("sharedAsMe", false),
                     ownerName = obj.optString("ownerName", ""),
                     ownerPhotoUrl = obj.optString("ownerPhotoUrl", ""),
+                    frozen = obj.optBoolean("frozen", false),
                 )
             }
         } catch (_: Exception) {
@@ -77,6 +78,7 @@ object PersonStore {
             put("sharedAsMe", person.sharedAsMe)
             put("ownerName", person.ownerName)
             put("ownerPhotoUrl", person.ownerPhotoUrl)
+            put("frozen", person.frozen)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
