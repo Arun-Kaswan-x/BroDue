@@ -1005,7 +1005,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                 onLongPressEdit = { openEntry(tx, editing = true) },
                                 onLongPressDelete = { deleteConfirmTx = tx },
                                 showLongPressMenu = person?.canEditEntry(tx, currentUid) == true,
-                                authorName = tx.updatedByName.ifBlank {
+                                authorName = if (person?.syncEnabled == true) tx.updatedByName.ifBlank {
                                     if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
                                         AuthManager.currentAccount()?.name.orEmpty()
                                     } else {
@@ -1017,8 +1017,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                             }
                                         }
                                     }
-                                },
-                                authorPhotoUrl = tx.updatedByPhotoUrl.ifBlank {
+                                } else "",
+                                authorPhotoUrl = if (person?.syncEnabled == true) tx.updatedByPhotoUrl.ifBlank {
                                     if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
                                         AuthManager.currentAccount()?.photoUrl.orEmpty()
                                     } else {
@@ -1030,7 +1030,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                             }
                                         }
                                     }
-                                },
+                                } else "",
                             )
                         }
                     }
@@ -1788,7 +1788,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     showReset = false,
                     alwaysShowSelectedCategory = true,
                     savedAtMillis = editingTransaction?.timereal,
-                    authorName = editingTransaction?.let { tx ->
+                    authorName = if (person?.syncEnabled == true) editingTransaction?.let { tx ->
                         // Last editor first; then original author; then owner fallback.
                         tx.updatedByName.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
@@ -1803,8 +1803,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                 }
                             }
                         }
-                    } ?: "",
-                    authorPhotoUrl = editingTransaction?.let { tx ->
+                    } ?: "" else "",
+                    authorPhotoUrl = if (person?.syncEnabled == true) editingTransaction?.let { tx ->
                         tx.updatedByPhotoUrl.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
                                 AuthManager.currentAccount()?.photoUrl.orEmpty()
@@ -1818,7 +1818,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                 }
                             }
                         }
-                    } ?: "",
+                    } ?: "" else "",
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
                     saving = entrySaving,

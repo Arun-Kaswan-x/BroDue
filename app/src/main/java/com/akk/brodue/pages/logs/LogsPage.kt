@@ -631,7 +631,32 @@ fun LogsPage(
                         onClick = { openEntry(person, tx) },
                         onLongPressEdit = { openEntry(person, tx, editing = true) },
                         onLongPressDelete = { deleteConfirmEntry = person to tx },
-
+                        authorName = if (person.syncEnabled) tx.updatedByName.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
+                                AuthManager.currentAccount()?.name.orEmpty()
+                            } else {
+                                tx.createdByName.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == AuthManager.currentAccount()?.uid) {
+                                        AuthManager.currentAccount()?.name.orEmpty()
+                                    } else {
+                                        person.ownerName
+                                    }
+                                }
+                            }
+                        } else "",
+                        authorPhotoUrl = if (person.syncEnabled) tx.updatedByPhotoUrl.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
+                                AuthManager.currentAccount()?.photoUrl.orEmpty()
+                            } else {
+                                tx.createdByPhotoUrl.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == AuthManager.currentAccount()?.uid) {
+                                        AuthManager.currentAccount()?.photoUrl.orEmpty()
+                                    } else {
+                                        person.ownerPhotoUrl
+                                    }
+                                }
+                            }
+                        } else "",
                     )
                 }
             }
@@ -972,7 +997,7 @@ fun LogsPage(
                     showReset = false,
                     alwaysShowSelectedCategory = true,
                     savedAtMillis = editingTx?.timereal,
-                    authorName = editingTx?.let { tx ->
+                    authorName = if (editingPerson?.syncEnabled == true) editingTx?.let { tx ->
                         // Last editor first; then original author; then owner fallback.
                         tx.updatedByName.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
@@ -987,8 +1012,8 @@ fun LogsPage(
                                 }
                             }
                         }
-                    } ?: "",
-                    authorPhotoUrl = editingTx?.let { tx ->
+                    } ?: "" else "",
+                    authorPhotoUrl = if (editingPerson?.syncEnabled == true) editingTx?.let { tx ->
                         tx.updatedByPhotoUrl.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
                                 AuthManager.currentAccount()?.photoUrl.orEmpty()
@@ -1002,7 +1027,7 @@ fun LogsPage(
                                 }
                             }
                         }
-                    } ?: "",
+                    } ?: "" else "",
                     headerTitle = editingPerson?.effectiveDisplayName,
                     entryPersonName = editingPerson?.effectiveDisplayName,
                     showTypeSegment = true,
