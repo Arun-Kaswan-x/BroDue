@@ -665,10 +665,10 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     MochiBlurPortal(
         targetState = personKey,
         modifier = Modifier.fillMaxSize(),
-        // Very prominent blur: peak radius far past the 14.dp default, on a
-        // slow settle so the blur is unmistakable.
-        maxBlur = 60.dp,
-        spec = MochiSprings.smooth(900, visibilityThreshold = 0.001f),
+        // Prominent blur: peak radius well past the 14.dp default, on a
+        // slower settle so the blur is clearly felt.
+        maxBlur = 30.dp,
+        spec = MochiSprings.smooth(620, visibilityThreshold = 0.001f),
     ) { portalKey ->
         val person = remember(portalKey) { person }
         // The scaffold's own top-bar backdrop, captured in its actions below so
@@ -1191,7 +1191,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                             // toast once that transition has settled.
                             onPersonUpdated(copy)
                             syncScope.launch {
-                                delay(1000)
+                                delay(700)
                                 undoToastState.show(
                                     title = "${copy.name} - Editable copy created",
                                     icon = { tint ->
