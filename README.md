@@ -58,7 +58,7 @@ version suffix, so they can be installed alongside a release build.
 | Kotlin | 2.5.0 |
 | Android Gradle Plugin | 9.5.3 |
 | Jetpack Compose (BOM) | 2026.12.00 |
-| mochi-compose | 0.8.5 |
+| mochi-compose | 0.8.8 |
 | AndroidX Core / Activity Compose | 1.20.0 / 1.13.1 |
 
 ## Project structure
