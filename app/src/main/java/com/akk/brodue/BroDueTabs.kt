@@ -7,11 +7,14 @@ import com.akk.brodue.common.AutoUnfocusOnPageChange
 import com.akk.brodue.common.SearchAutoFocusScript
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.akk.brodue.common.BroDueSheet
-import com.akk.brodue.common.JoinSheet
+import com.akk.brodue.common.JoinPage
+import com.akk.brodue.common.pushOnce
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.focus.FocusRequester
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +63,7 @@ import com.akk.brodue.common.MobileNumberField
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.data.CurrencyStore
 import com.akk.brodue.data.PersonStore
+import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
 import com.akk.brodue.pages.home.HomePage
 import com.akk.brodue.pages.logs.LogsPage
@@ -90,10 +96,16 @@ import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.navigation.LocalMochiBottomBarInset
+import ui.feice.mochi.navigation.MochiNavHost
+import ui.feice.mochi.navigation.rememberMochiNavigator
+import ui.feice.mochi.theme.LocalContentColor
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
 
 private val TabBarInset = 104.dp
+
+private const val AddPersonRoute = "add-person"
+private const val JoinRoute = "join-group"
 
 private val currencyOptions = persistentListOf(
     "Rupee", "Dollar", "Euro", "Pound", "Yen/Yuan", "Ruble", "Won", "Lira", "Peso", "Dong",
@@ -156,7 +168,7 @@ fun BroDueTabs(
     }
 
     val sheet = rememberMochiSheetState()
-    val joinSheet = rememberMochiSheetState()
+    val addPersonNav = rememberMochiNavigator(AddPersonRoute)
     val mobileFocus = remember { FocusRequester() }
 
 
@@ -184,7 +196,7 @@ fun BroDueTabs(
     SearchAutoFocusScript(
         searching = searching,
         rootRoute = rootRouteNow,
-        sheetStates = listOf(sheet, joinSheet),
+        sheetStates = listOf(sheet),
     )
     // Always-present gated keyboard controller: while searching, hide() from the
     // title scaffold's scroll-drag dismissal is swallowed; toggling search must
@@ -283,8 +295,28 @@ fun BroDueTabs(
         )
     }
 
-    BroDueSheet(state = sheet) {
-        AutoUnfocusOnPageChange(sheetState = sheet)
+    BroDueSheet(
+        state = sheet,
+        navigator = addPersonNav,
+        onDismiss = { if (addPersonNav.canPop) addPersonNav.popTo(0) },
+    ) {
+        AutoUnfocusOnPageChange(navigator = addPersonNav, sheetState = sheet)
+        MochiNavHost(addPersonNav) { route ->
+        when (route) {
+            JoinRoute -> {
+                JoinPage(
+                    onBack = { addPersonNav.pop() },
+                    onJoined = { joined ->
+                        people = people.filter { it.id != joined.id } + joined
+                        sheet.hide()
+                        onPersonClick(joined)
+                    },
+                )
+            }
+            else -> {
+        // NavHost pages stack their children, so the page lays itself out
+        // in a Column like the sheet content did before the nav host.
+        Column(Modifier.fillMaxSize()) {
         // Remount Save once after the first frame: mochi's button text autosizes
         // to fit its first (cold, capped) intrinsic measure, which otherwise
         // sticks as a shrunk label when the drawer is first opened.
@@ -299,6 +331,8 @@ fun BroDueTabs(
                 MochiBarIconButton(
                     onClick = { sheet.hide() },
                     modifier = Modifier.semantics { contentDescription = "Close" },
+                    navId = "mochi.back",
+                    contentKey = "close",
                 ) {
                     MochiIonicon("close")
                 }
@@ -323,6 +357,7 @@ fun BroDueTabs(
                         sheet.hide()
                     },
                     enabled = name.isNotBlank(),
+                    navId = "done",
                 )
                 }
             },
@@ -390,28 +425,28 @@ fun BroDueTabs(
         // Join an existing group with a code (bottom action; Save in the
         // header above still works exactly as before).
         MochiButton(
-            onClick = { joinSheet.show() },
+            onClick = { addPersonNav.pushOnce(JoinRoute) },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding(),
         ) {
+            Image(
+                imageVector = IonIcons.LinkOutline,
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(LocalContentColor.current),
+                modifier = Modifier.size(22.dp),
+            )
             Text(
                 text = "Join",
                 style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
                 minFontScale = 0.99f,
             )
         }
+        }
+            }
+        }
+        }
     }
-
-    JoinSheet(
-        sheetState = joinSheet,
-        onJoined = { joined ->
-            people = people.filter { it.id != joined.id } + joined
-            sheet.hide()
-            joinSheet.hide()
-            onPersonClick(joined)
-        },
-    )
 }

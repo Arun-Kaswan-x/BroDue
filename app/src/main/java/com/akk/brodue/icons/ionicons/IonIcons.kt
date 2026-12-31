@@ -3588,4 +3588,63 @@ object IonIcons {
             }
             .build()
     }
+
+    val LinkOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "LinkOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        )
+            .apply {
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 36.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(208.0f, 352.0f)
+            horizontalLineTo(144.0f)
+            arcTo(96.0f, 96.0f, 0.0f, false, true, 144.0f, 160.0f)
+            horizontalLineTo(208.0f)
+          }
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 36.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(304.0f, 160.0f)
+            horizontalLineTo(368.0f)
+            arcTo(96.0f, 96.0f, 0.0f, false, true, 368.0f, 352.0f)
+            horizontalLineTo(304.0f)
+          }
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 36.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(163.29f, 256.0f)
+            lineTo(350.71f, 256.0f)
+          }
+            }
+            .build()
+    }
 }

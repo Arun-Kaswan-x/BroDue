@@ -6,6 +6,7 @@ package com.akk.brodue.common
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -64,20 +67,25 @@ import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.key
+import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.pages.formatAmountInput
 import com.akk.brodue.pages.minorUnitsToAmount
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiAvatar
-import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiSheetHeader
-import ui.feice.mochi.basic.MochiSheetState
 import ui.feice.mochi.basic.MochiTextFieldDefaults
+import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.effect.content.MochiBlurCrossfade
+import ui.feice.mochi.effect.content.MochiCounterText
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.ios.LocalIosPalette
 import ui.feice.mochi.theme.MochiDefaults
@@ -189,12 +197,14 @@ private fun Modifier.graphicsLayerShake(offsetDp: Float, density: Float): Modifi
     )
 
 /**
- * Join-a-group sheet (from the Add Person drawer's Join button): enter the
- * 6-character code, preview the group (name, creator, net balance), then join.
+ * Join-a-group page inside the Add Person drawer (pushed by its Join
+ * button, like Add List inside the Lists drawer): enter the 6-character
+ * code, preview the group (name, creator, net balance), then join.
+ * [onBack] returns to the Add Person page.
  */
 @Composable
-fun JoinSheet(
-    sheetState: MochiSheetState,
+fun JoinPage(
+    onBack: () -> Unit,
     onJoined: (Person) -> Unit,
 ) {
     val context = LocalContext.current
@@ -250,29 +260,31 @@ fun JoinSheet(
         }
     }
 
-    BroDueSheet(state = sheetState) {
-        AutoUnfocusOnPageChange(sheetState = sheetState)
-        Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
             MochiSheetHeader(
                 title = "Join group",
                 navigationIcon = {
-                    MochiBarIconButton(
-                        onClick = { sheetState.hide() },
-                        modifier = Modifier.semantics { contentDescription = "Close" },
-                    ) {
-                        MochiIonicon("close")
-                    }
+                    MochiBackButton(onClick = onBack)
                 },
                 actions = {
-                    MochiBarIconButton(
-                        onClick = { sheetState.hide() },
-                        modifier = Modifier.semantics { contentDescription = "OK" },
-                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled),
-                        navId = "done",
-                        contentKey = "checkmark",
-                    ) {
-                        MochiIonicon("checkmark")
+                    // Join lives in the header (like Add on the Add List page):
+                    // filled once a group is previewed, inactive before that.
+                    val joinColors = if (preview != null && !joining) {
+                        MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                    } else {
+                        MochiButtonDefaults.barColors()
                     }
+                    MochiBarButton(
+                        text = when {
+                            joining -> "Joining…"
+                            preview?.alreadyMember == true -> "Open group"
+                            else -> "Join"
+                        },
+                        colors = joinColors,
+                        onClick = { joinGroup() },
+                        enabled = preview != null && !checking && !joining,
+                        navId = "done",
+                    )
                 },
             )
             Column(
@@ -282,12 +294,11 @@ fun JoinSheet(
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
-                Text(
-                    text = "Enter the 6-character joining code shared with you.",
-                    style = MochiTheme.textStyles.body,
-                    color = MochiTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(20.dp))
+                // Two states: code entry, then the group preview replaces it
+                // entirely once the code checks out.
+                MochiBlurCrossfade(preview != null, modifier = Modifier.fillMaxWidth()) { showPreview ->
+                if (!showPreview) {
+                Column {
                 AlphanumericCodeField(
                     value = code,
                     onValueChange = {
@@ -308,83 +319,6 @@ fun JoinSheet(
                         color = MochiTheme.colorScheme.error,
                     )
                 }
-                preview?.let { found ->
-                    Spacer(Modifier.height(24.dp))
-                    Text(
-                        text = "Group found",
-                        style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(MochiDefaults.groupedContainer(), MochiRoundedRectangle(16.dp))
-                            .padding(16.dp),
-                    ) {
-                        Text(
-                            text = found.groupName,
-                            style = MochiTheme.textStyles.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val ownerInitials = (found.ownerName ?: "O")
-                                .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
-                                .joinToString("") { it.first().uppercase() }.ifBlank { "O" }
-                            Box {
-                                MochiAvatar(initials = ownerInitials, size = 44.dp)
-                                if (!found.ownerPhotoUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = found.ownerPhotoUrl,
-                                        contentDescription = found.ownerName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(44.dp).clip(CircleShape),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = found.ownerName ?: "Owner",
-                                    style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    text = "Created by",
-                                    style = MochiTheme.textStyles.body,
-                                    color = MochiTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Current balance",
-                                style = MochiTheme.textStyles.body,
-                                color = MochiTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.weight(1f))
-                            val absText = formatAmountInput(minorUnitsToAmount(kotlin.math.abs(found.balanceMinor)))
-                            Text(
-                                text = if (found.balanceMinor < 0) "-${found.currency}$absText" else "${found.currency}$absText",
-                                style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                color = when {
-                                    found.balanceMinor > 0 -> LocalIosPalette.current.green
-                                    found.balanceMinor < 0 -> LocalIosPalette.current.red
-                                    else -> MochiTheme.colorScheme.onSurface
-                                },
-                            )
-                        }
-                    }
-                    if (found.alreadyMember) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "You're already in this group.",
-                            style = MochiTheme.textStyles.body,
-                            color = MochiTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
                 Spacer(Modifier.height(28.dp))
                 MochiButton(
                     onClick = { loadPreview() },
@@ -399,36 +333,117 @@ fun JoinSheet(
                         }
                     } else {
                         Text(
-                            text = if (preview == null) "Continue" else "Check again",
+                            text = "Continue",
                             style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
                             minFontScale = 0.99f,
                         )
                     }
                 }
-                if (preview != null) {
-                    Spacer(Modifier.height(10.dp))
-                    MochiButton(
-                        onClick = { joinGroup() },
-                        enabled = !checking && !joining,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (joining) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                MochiActivityIndicator(size = 16.dp, color = MochiTheme.colorScheme.onPrimary)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Joining", style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold), minFontScale = 0.99f)
+                }
+                } else {
+                Column {
+                preview?.let { found ->
+                    val ownerInitials = (found.ownerName ?: "O")
+                        .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
+                        .joinToString("") { it.first().uppercase() }.ifBlank { "O" }
+                    val groupInitials = found.groupName
+                        .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
+                        .joinToString("") { it.first().uppercase() }
+                        .ifBlank { found.groupName.trim().firstOrNull()?.uppercase()?.toString() ?: "G" }
+                    Spacer(Modifier.height(16.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box {
+                            MochiAvatar(initials = ownerInitials, size = 120.dp)
+                            if (!found.ownerPhotoUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = found.ownerPhotoUrl,
+                                    contentDescription = found.ownerName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(120.dp).clip(CircleShape),
+                                )
                             }
-                        } else {
-                            Text(
-                                text = if (preview?.alreadyMember == true) "Open group" else "Join group",
-                                style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
-                                minFontScale = 0.99f,
-                            )
                         }
                     }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = found.ownerName ?: "Owner",
+                        style = MochiTheme.textStyles.titleLarge.copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                        color = MochiTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    // Group row in the same design as a Home person row.
+                    MochiListCard {
+                        MochiListRow(
+                            title = "",
+                            titleTrailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = found.groupName,
+                                        // Halve the avatar-to-name gap, like Home rows.
+                                        modifier = Modifier.offset(x = (-11.5).dp),
+                                        style = MochiTheme.textStyles.bodyLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 18.sp,
+                                            lineHeight = 24.sp,
+                                        ),
+                                        color = MochiTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Image(
+                                        imageVector = IonIcons.CloudOutline,
+                                        contentDescription = "Synced",
+                                        colorFilter = ColorFilter.tint(MochiTheme.colorScheme.onSurfaceVariant),
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            },
+                            leadingStyle = MochiListLeadingStyle.Tile,
+                            leadingSize = 40.dp,
+                            leading = {
+                                MochiAvatar(initials = groupInitials, size = 40.dp)
+                            },
+                            trailing = {
+                                MochiCounterText(
+                                    value = found.balanceMinor,
+                                    style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Bold),
+                                    color = when {
+                                        found.balanceMinor > 0 -> LocalIosPalette.current.green
+                                        found.balanceMinor < 0 -> LocalIosPalette.current.red
+                                        else -> MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    },
+                                    format = { minor ->
+                                        val absText = formatAmountInput(minorUnitsToAmount(kotlin.math.abs(minor)))
+                                        if (minor < 0) "-${found.currency}$absText" else "${found.currency}$absText"
+                                    },
+                                )
+                            },
+                        )
+                    }
+                    if (found.alreadyMember) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "You're already in this group.",
+                            style = MochiTheme.textStyles.body,
+                            color = MochiTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                errorText?.let { message ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = message,
+                        style = MochiTheme.textStyles.body,
+                        color = MochiTheme.colorScheme.error,
+                    )
+                }
+
+                }
+                }
                 }
                 Spacer(Modifier.height(24.dp))
             }
-        }
     }
 }
