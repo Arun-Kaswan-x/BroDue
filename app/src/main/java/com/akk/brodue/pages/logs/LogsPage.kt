@@ -75,9 +75,14 @@ import com.akk.brodue.data.CurrencyStore
 import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.Transaction
+import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.TransactionStore
+import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
+import com.akk.brodue.model.canEditEntry
+import com.akk.brodue.model.effectiveDisplayName
 import com.akk.brodue.model.key
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
@@ -230,6 +235,8 @@ fun LogsPage(
     var archiveDownloadMode by remember { mutableStateOf(false) }
     val archiveShareToast = rememberMochiToastState()
     val archiveScope = rememberCoroutineScope()
+    // True while a synced entry save is uploading: Save shows its loading state.
+    var entrySaving by remember { mutableStateOf(false) }
     // Search auto-focus: drawer opens hide the keyboard but keep search focus.
     SearchAutoFocusScript(
         searching = searchActive,
@@ -302,6 +309,7 @@ fun LogsPage(
 
     fun saveEntry() {
         val person = editingPerson ?: return
+        if (person.frozen) return
         val old = editingTx ?: return
         val updated = Transaction(
             type = entrySheetType.ifBlank { "Send" },
@@ -312,24 +320,61 @@ fun LogsPage(
             timereal = System.currentTimeMillis(),
             category = entryCategory?.name.orEmpty(),
             categoryIcon = entryCategory?.icon.orEmpty(),
+            id = old.id,
+            createdBy = old.createdBy,
+            createdByName = old.createdByName,
+            createdByPhotoUrl = old.createdByPhotoUrl,
+            updatedBy = AuthManager.currentAccount()?.uid.orEmpty(),
+            updatedByName = AuthManager.currentAccount()?.name.orEmpty(),
+            updatedByPhotoUrl = AuthManager.currentAccount()?.photoUrl.orEmpty(),
         )
         val key = person.key
         val stored = TransactionStore.load(context, key)
-        TransactionStore.save(
-            context,
-            key,
-            stored.map { if (it.timereal == old.timereal) updated else it },
-        )
-        refreshKey++
-        // Roll this entry's amount from its previous value once the drawer has closed.
-        pendingRoll = pendingRoll + ("${person.key}|${updated.timereal}" to old.amount)
-        // Stay in the drawer after saving: show the just-saved entry read-only again.
-        editingTx = updated
-        entrySheetType = updated.type
-        entryAmount = minorUnitsToAmount(updated.amount)
-        entryNote = updated.note
-        entryCategory = if (updated.category.isBlank()) null else Category(updated.category, updated.categoryIcon)
-        entryEditing = false
+        val newList = stored.map { if (it.timereal == old.timereal) updated else it }
+        fun applyLocal() {
+            TransactionStore.save(context, key, newList)
+            refreshKey++
+            // Roll this entry's amount from its previous value once the drawer has closed.
+            pendingRoll = pendingRoll + ("${person.key}|${updated.timereal}" to old.amount)
+            // Stay in the drawer after saving: show the just-saved entry read-only again.
+            editingTx = updated
+            entrySheetType = updated.type
+            entryAmount = minorUnitsToAmount(updated.amount)
+            entryNote = updated.note
+            entryCategory = if (updated.category.isBlank()) null else Category(updated.category, updated.categoryIcon)
+            entryEditing = false
+        }
+        if (person.syncEnabled) {
+            // Cloud-first: keep the Save button loading until the entry is
+            // actually saved in the database; only then apply it locally.
+            // No internet = entry is not added, the drawer stays in edit mode.
+            entrySaving = true
+            archiveScope.launch {
+                val result = SyncManager.pushEntry(context, person, updated)
+                entrySaving = false
+                if (result.status == SyncStatus.SYNCED) {
+                    if (result.version > 0) {
+                        val storedPerson = PersonStore.load(context).firstOrNull { it.id == person.id }
+                        if (storedPerson != null && storedPerson.syncVersion != result.version) {
+                            val updatedPerson = storedPerson.copy(syncVersion = result.version)
+                            PersonStore.save(context, PersonStore.load(context).map { if (it.id == updatedPerson.id) updatedPerson else it })
+                            onPersonUpdated(updatedPerson)
+                        }
+                    }
+                    applyLocal()
+                } else {
+                    val title = when (result.status) {
+                        SyncStatus.NOT_SIGNED_IN -> "Couldn't save - sign in to sync"
+                        SyncStatus.QUOTA_FULL -> "Couldn't save - sync limit reached"
+                        SyncStatus.FORBIDDEN -> "Couldn't save - you are no longer in this group"
+                        else -> "Couldn't save - check your internet and try again"
+                    }
+                    archiveShareToast.show(title = title, durationMillis = 5000)
+                }
+            }
+        } else {
+            applyLocal()
+        }
     }
 
     // Runs an archive dropdown action only after the close morph has fully landed
@@ -587,6 +632,33 @@ fun LogsPage(
                         onClick = { openEntry(person, tx) },
                         onLongPressEdit = { openEntry(person, tx, editing = true) },
                         onLongPressDelete = { deleteConfirmEntry = person to tx },
+                        showLongPressMenu = person.canEditEntry(tx, AuthManager.currentAccount()?.uid),
+                        authorName = if (person.syncEnabled || person.frozen) tx.updatedByName.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
+                                AuthManager.currentAccount()?.name.orEmpty()
+                            } else {
+                                tx.createdByName.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == AuthManager.currentAccount()?.uid) {
+                                        AuthManager.currentAccount()?.name.orEmpty()
+                                    } else {
+                                        person.ownerName
+                                    }
+                                }
+                            }
+                        } else "",
+                        authorPhotoUrl = if (person.syncEnabled || person.frozen) tx.updatedByPhotoUrl.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
+                                AuthManager.currentAccount()?.photoUrl.orEmpty()
+                            } else {
+                                tx.createdByPhotoUrl.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == AuthManager.currentAccount()?.uid) {
+                                        AuthManager.currentAccount()?.photoUrl.orEmpty()
+                                    } else {
+                                        person.ownerPhotoUrl
+                                    }
+                                }
+                            }
+                        } else "",
                     )
                 }
             }
@@ -927,11 +999,47 @@ fun LogsPage(
                     showReset = false,
                     alwaysShowSelectedCategory = true,
                     savedAtMillis = editingTx?.timereal,
-                    headerTitle = editingPerson?.name,
-                    entryPersonName = editingPerson?.name,
+                    authorName = if (editingPerson?.syncEnabled == true || editingPerson?.frozen == true) editingTx?.let { tx ->
+                        // Last editor first; then original author; then owner fallback.
+                        tx.updatedByName.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
+                                AuthManager.currentAccount()?.name.orEmpty()
+                            } else {
+                                tx.createdByName.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == AuthManager.currentAccount()?.uid) {
+                                        AuthManager.currentAccount()?.name.orEmpty()
+                                    } else {
+                                        editingPerson?.ownerName.orEmpty()
+                                    }
+                                }
+                            }
+                        }
+                    } ?: "" else "",
+                    authorPhotoUrl = if (editingPerson?.syncEnabled == true || editingPerson?.frozen == true) editingTx?.let { tx ->
+                        tx.updatedByPhotoUrl.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
+                                AuthManager.currentAccount()?.photoUrl.orEmpty()
+                            } else {
+                                tx.createdByPhotoUrl.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == AuthManager.currentAccount()?.uid) {
+                                        AuthManager.currentAccount()?.photoUrl.orEmpty()
+                                    } else {
+                                        editingPerson?.ownerPhotoUrl.orEmpty()
+                                    }
+                                }
+                            }
+                        }
+                    } ?: "" else "",
+                    headerTitle = editingPerson?.effectiveDisplayName,
+                    entryPersonName = editingPerson?.effectiveDisplayName,
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
-                    onEdit = { entryEditing = true },
+                    saving = entrySaving,
+                    onEdit = if (editingTx != null && editingPerson?.canEditEntry(editingTx!!, AuthManager.currentAccount()?.uid) == true) {
+                        { entryEditing = true }
+                    } else {
+                        null
+                    },
                     onExitEdit = { orig ->
                         // Exit editing without saving; restore the original values captured on entering edit mode.
                         entryEditing = false

@@ -8,7 +8,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.akk.brodue.model.Category
 import java.text.DateFormat
 import java.util.Date
@@ -54,7 +62,9 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.anim.MochiMotionTokens
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiAvatar
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogDefaults
 import ui.feice.mochi.basic.MochiDialogAction
@@ -75,6 +85,7 @@ import ui.feice.mochi.basic.MochiSheetHeader
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSegmentedDefaults
 import ui.feice.mochi.basic.MochiSheetScaffold
+import androidx.compose.ui.text.font.FontWeight
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.effect.content.MochiBlurCrossfade
@@ -129,10 +140,15 @@ fun TransactionSheetPage(
     onEdit: (() -> Unit)? = null,
     onExitEdit: (TransactionSheetOriginal) -> Unit = {},
     savedAtMillis: Long? = null,
+    authorName: String = "",
+    authorPhotoUrl: String = "",
     headerTitle: String? = null,
     entryPersonName: String? = null,
     showTypeSegment: Boolean = false,
     onTypeChange: (String) -> Unit = {},
+    // True while a synced entry is being saved to the database: the header
+    // Save button swaps to its loading (spinner) state until the save lands.
+    saving: Boolean = false,
 ) {
     // Capture the original values on entering edit mode; Save is only clickable once something actually changed.
     var original by remember { mutableStateOf<TransactionSheetOriginal?>(null) }
@@ -156,6 +172,7 @@ fun TransactionSheetPage(
     // In edit mode Back does not close the drawer, it only exits editing; if something changed, confirm with MochiDialog first.
     val inEditMode = onEdit != null && !readOnly
     fun handleBack() {
+        if (saving) return
         val snapshot = original ?: return
         // Save inactive = nothing to save: exit editing immediately; otherwise confirm first.
         if (canSave) discardDialog = true else onExitEdit(snapshot)
@@ -224,36 +241,73 @@ fun TransactionSheetPage(
                     }
                 },
                 actions = {
+                    var saveButtonWidthPx by remember { mutableIntStateOf(0) }
+                    val density = LocalDensity.current
                     // Icon button <=> Save: width and background morph together with the content (MochiBlurCrossfade interpolates old/new sizes).
                     MochiBlurCrossfade(readOnly, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { locked ->
                         if (locked) {
-                            MochiBarIconButton(
-                                onClick = { onEdit?.invoke() },
-                                enabled = onEdit != null,
-                                modifier = Modifier.semantics { contentDescription = "Edit" },
-                                navId = "edit",
-                                contentKey = "create",
-                            ) {
-                                MochiIonicon("create")
+                            // No Edit affordance at all when this user cannot
+                            // edit the entry (viewer / other writer's entry).
+                            if (onEdit != null) {
+                                MochiBarIconButton(
+                                    onClick = { onEdit.invoke() },
+                                    modifier = Modifier.semantics { contentDescription = "Edit" },
+                                    navId = "edit",
+                                    contentKey = "create",
+                                ) {
+                                    MochiIonicon("create")
+                                }
+                            } else {
+                                // No Edit affordance by role: OK fills the slot.
+                                MochiBarIconButton(
+                                    onClick = onClose,
+                                    modifier = Modifier.semantics { contentDescription = "OK" },
+                                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled),
+                                    navId = "done",
+                                    contentKey = "checkmark",
+                                ) {
+                                    MochiIonicon("checkmark")
+                                }
                             }
                         } else {
-                            // Remount once after the first frame: mochi's button text autosizes
-                            // to fit its first (cold, capped) intrinsic measure, which otherwise
-                            // sticks for the page's lifetime as a shrunk label. A fresh composition
-                            // after metrics are warm measures at full size. Morph/glass stay intact.
-                            var saveMountTick by remember { mutableIntStateOf(0) }
-                            LaunchedEffect(Unit) {
-                                withFrameNanos { }
-                                saveMountTick = 1
-                            }
-                            key(saveMountTick) {
-                                MochiBarButton(
-                                    text = "Save",
-                                    onClick = onSave,
-                                    enabled = canSave,
-                                    colors = saveColors,
-                                    navId = "save",
+                            // One static button shell (measured Save width, Save
+                            // colors): only its content blur-crossfades — the
+                            // "Save" text blurs away and the spinner blurs in,
+                            // so it reads as the text turning into the loading.
+                            val buttonModifier = Modifier
+                                .then(
+                                    if (saveButtonWidthPx > 0) {
+                                        Modifier.width(with(density) { saveButtonWidthPx.toDp() })
+                                    } else {
+                                        Modifier
+                                    },
                                 )
+                                .onGloballyPositioned { saveButtonWidthPx = it.size.width }
+                                .semantics { contentDescription = if (saving) "Saving" else "Save" }
+                            MochiButton(
+                                onClick = { if (!saving) onSave() },
+                                enabled = true,
+                                style = MochiButtonStyle.Filled,
+                                colors = saveColors,
+                                minHeight = MochiButtonDefaults.BarItemSize,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                modifier = buttonModifier,
+                            ) {
+                                MochiBlurCrossfade(saving, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { isSaving ->
+                                    if (isSaving) {
+                                        MochiActivityIndicator(
+                                            size = 18.dp,
+                                            color = if (canSave) Color.White else MochiTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Save",
+                                            style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
+                                            color = if (canSave) Color.White else MochiTheme.colorScheme.onSurfaceVariant,
+                                            minFontScale = 0.99f,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -423,6 +477,45 @@ fun TransactionSheetPage(
                 maxLength = 100,
                 modifier = noteModifier,
             )
+        }
+        // Entry author (profile picture + name) above the saved timestamp.
+        if (authorName.isNotBlank()) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Avatar blur-morphs when the displayed identity changes
+                    // (e.g. author -> last editor after a save).
+                    MochiBlurCrossfade(authorPhotoUrl.ifBlank { authorName }) {
+                        if (authorPhotoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = authorPhotoUrl,
+                                contentDescription = authorName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(20.dp).clip(CircleShape),
+                            )
+                        } else {
+                            Box(
+                                Modifier
+                                    .size(20.dp)
+                                    .background(MochiDefaults.fill(), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = authorName.trim().firstOrNull()?.uppercase() ?: "?",
+                                    style = MochiTheme.textStyles.footnote.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    color = MochiTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    // Same Mochi blur text treatment as the timestamp below.
+                    MochiBlurText(
+                        text = authorName,
+                        style = MochiTheme.textStyles.footnote,
+                        color = MochiTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         // Real saved date and time (entry's timereal), plain small text at the very bottom,
         // in the device default date and time format.

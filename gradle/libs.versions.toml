@@ -7,8 +7,11 @@ coreKtx = "1.20.0"
 mochi = "0.8.8"
 firebaseBom = "35.3.0"
 googleServices = "4.6.0"
+ksp = "2.3.16"
 credentials = "1.3.0"
 googleid = "1.1.1"
+coil = "2.7.0"
+workmanager = "2.12.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -19,11 +22,15 @@ mochi-icons = { group = "io.github.feice11", name = "mochi-icons", version.ref =
 mochi-ios = { group = "io.github.feice11", name = "mochi-ios", version.ref = "mochi" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
+work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workmanager" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

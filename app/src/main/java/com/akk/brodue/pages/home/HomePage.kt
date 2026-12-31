@@ -34,17 +34,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.akk.brodue.icons.ionicons.IonIcons
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akk.brodue.common.PersonInfoDrawer
+import com.akk.brodue.common.SyncDrawer
 import com.akk.brodue.common.pushOnce
 import com.akk.brodue.common.showArchiveUndoToast
 import com.akk.brodue.common.showRestoredToast
 import com.akk.brodue.common.ShareDownloadDrawer
+import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.PersonStore
+import coil.compose.AsyncImage
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.model.effectiveDisplayName
+import com.akk.brodue.model.showsOwnerPhoto
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.key
@@ -141,7 +150,7 @@ private const val EditListRoute = "edit-list"
 @Composable
 private fun PersonSelectRow(person: Person, selected: Boolean, onToggle: () -> Unit) {
     // Two-letter initials, but only when the name has two words (max two).
-    val initials = person.name.trim().split(Regex("\\s+"))
+    val initials = person.effectiveDisplayName.trim().split(Regex("\\s+"))
         .filter { it.isNotEmpty() }
         .take(2)
         .joinToString("") { it.first().uppercase() }
@@ -205,6 +214,7 @@ fun HomePage(
     modifier: Modifier = Modifier,
     isHomeTabSelected: Boolean = true,
     onPersonUpdated: (Person) -> Unit = {},
+    onPeopleReload: () -> Unit = {},
     peopleRefreshKey: Int = 0,
     searchQuery: String = "",
     searchActive: Boolean = false,
@@ -218,6 +228,7 @@ fun HomePage(
     // Drawers hosted directly on Home (opened by long-press on a person row).
     val shareSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Medium))
     val infoSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
+    val peopleSheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
     var drawerPerson by remember { mutableStateOf<Person?>(null) }
     var archiveConfirmPerson by remember { mutableStateOf<Person?>(null) }
     var homeShareMode by remember { mutableStateOf(false) }
@@ -259,9 +270,10 @@ fun HomePage(
     SearchAutoFocusScript(
         searching = searchActive,
         rootRoute = rootRoute,
-        sheetStates = listOf(shareSheet, infoSheet, listsSheet, addMembersSheet),
+        sheetStates = listOf(shareSheet, infoSheet, listsSheet, addMembersSheet, peopleSheet),
     )
     val shareToast = rememberMochiToastState()
+    val homeListState = rememberLazyListState()
 
     // Opens the dialer for this person; without a saved number, shows a toast instead.
     fun callPerson(person: Person) {
@@ -298,12 +310,26 @@ fun HomePage(
                 shareSheet.show()
             }
             3 -> infoSheet.show()
-            4 -> archiveConfirmPerson = person
+            4 -> if (person.syncEnabled) peopleSheet.show() else archiveConfirmPerson = person
         }
     }
     MochiLazyLargeTitleScaffold(
         title = "Home",
         modifier = modifier,
+        listState = homeListState,
+        // Swipe-to-refresh only while signed in with at least one synced
+        // person; otherwise no pull gesture / loading indicator at all.
+        onRefresh = if (AuthManager.currentAccount() != null && people.any { it.syncEnabled }) {
+            {
+                when (val result = SyncManager.manualRefreshHome(context)) {
+                    SyncManager.ManualRefreshResult.Done -> onPeopleReload()
+                    is SyncManager.ManualRefreshResult.RateLimited -> Unit
+                    SyncManager.ManualRefreshResult.Failed -> Unit
+                }
+            }
+        } else {
+            null
+        },
         actions = {
             MochiBarIconButton(
                 onClick = onAddPerson,
@@ -698,6 +724,14 @@ fun HomePage(
             onArchived = { infoSheet.hide() },
             onArchiveUndoToast = { updated -> showArchiveUndoToast(shareToast, context, updated, onPersonUpdated) },
             onUnarchivedToast = { updated -> showRestoredToast(shareToast, updated) },
+        )
+        SyncDrawer(
+            sheetState = peopleSheet,
+            person = current,
+            onPersonUpdated = { updated ->
+                drawerPerson = updated
+                onPersonUpdated(updated)
+            },
         )
     }
 
@@ -1102,9 +1136,12 @@ private fun HomePersonRow(
                             if (rootRoute == "home" && isHomeTabSelected) displayedBalance = actualBalance
                         }
                         val symbol = person.currency.ifBlank { "₹" }
+                        // Frozen temp copies: same faded strength, but the
+                        // red/green meaning stays correct (positive green,
+                        // negative red, faded in both cases).
                         val balanceColor = when {
-                            displayedBalance > 0 -> palette.green
-                            displayedBalance < 0 -> palette.red
+                            displayedBalance > 0 -> if (person.frozen) palette.green.copy(alpha = 0.6f) else palette.green
+                            displayedBalance < 0 -> if (person.frozen) palette.red.copy(alpha = 0.6f) else palette.red
                             else -> MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         }
                         val animatedBalanceColor by animateColorAsState(
@@ -1113,7 +1150,7 @@ private fun HomePersonRow(
                             label = "homeBalanceColor",
                         )
                         // Two-letter initials, but only when the name has two words (max two).
-                        val initials = person.name.trim().split(Regex("\\s+"))
+                        val initials = person.effectiveDisplayName.trim().split(Regex("\\s+"))
                             .filter { it.isNotEmpty() }
                             .take(2)
                             .joinToString("") { it.first().uppercase() }
@@ -1178,7 +1215,26 @@ private fun HomePersonRow(
                                         )
                                     },
                                 ),
-                            ),
+                            ).let { base ->
+                                // Synced persons cannot be archived: People (the
+                                // sync drawer) takes Archive's place instead.
+                                if (person.syncEnabled) {
+                                    (base.subList(0, 4) + MochiItem(
+                                        label = "Members",
+                                        divider = true,
+                                        icon = { tint ->
+                                            Image(
+                                                imageVector = IonIcons.PeopleOutline,
+                                                contentDescription = null,
+                                                colorFilter = ColorFilter.tint(tint),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        },
+                                    )).toImmutableList()
+                                } else {
+                                    base
+                                }
+                            },
                             onItemClick = { index -> onAction(index) },
                             // Invisible 1dp accessory: mochi only places the menu above the
                             // lifted card when there is no accessory. With one present it
@@ -1231,23 +1287,47 @@ private fun PersonRowContent(
         // No grey press overlay when long-pressing for the context menu.
         colors = MochiListDefaults.colors(highlight = androidx.compose.ui.graphics.Color.Transparent),
         titleTrailing = {
-            Text(
-                text = person.name,
-                // Halve the avatar-to-name gap (15dp leading gap + 8dp trailing spacer).
-                modifier = Modifier.offset(x = (-11.5).dp),
-                style = MochiTheme.textStyles.bodyLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                ),
-                // Favorites get a very subtle gold tint on their name.
-                color = if (person.favorite) {
-                    if (MochiTheme.colorScheme.isDark) Color(0xFFE8B93C).copy(alpha = 0.8f) else Color(0xFF8A6D00).copy(alpha = 0.85f)
-                } else {
-                    MochiTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = person.effectiveDisplayName,
+                    // Halve the avatar-to-name gap (15dp leading gap + 8dp trailing spacer).
+                    modifier = Modifier.offset(x = (-11.5).dp),
+                    style = MochiTheme.textStyles.bodyLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp,
+                    ),
+                    // Favorites get a very subtle gold tint on their name.
+                    // Frozen temp copies are faded — a starred temp person
+                    // keeps the gold tint, just faded with everything else.
+                    color = when {
+                        person.frozen && person.favorite -> {
+                            if (MochiTheme.colorScheme.isDark) Color(0xFFE8B93C).copy(alpha = 0.48f) else Color(0xFF8A6D00).copy(alpha = 0.51f)
+                        }
+                        person.frozen -> MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        person.favorite -> {
+                            if (MochiTheme.colorScheme.isDark) Color(0xFFE8B93C).copy(alpha = 0.8f) else Color(0xFF8A6D00).copy(alpha = 0.85f)
+                        }
+                        else -> MochiTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                )
+                if (person.syncEnabled || person.frozen) {
+                    Spacer(Modifier.width(6.dp))
+                    Image(
+                        imageVector = if (person.frozen) IonIcons.CloudOfflineOutline else IonIcons.CloudOutline,
+                        contentDescription = if (person.frozen) "Detached copy" else "Synced",
+                        colorFilter = ColorFilter.tint(
+                            if (person.frozen) {
+                                MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            } else {
+                                MochiTheme.colorScheme.onSurfaceVariant
+                            },
+                        ),
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
         },
         onClick = onClick,
         trailing = {
@@ -1266,10 +1346,21 @@ private fun PersonRowContent(
         leadingStyle = MochiListLeadingStyle.Tile,
         leadingSize = 40.dp,
         leading = {
-            MochiAvatar(
-                initials = initials,
-                size = 40.dp,
-            )
+            // Frozen temp copies: avatar faded like the name/icon/amount.
+            Box(modifier = if (person.frozen) Modifier.alpha(0.6f) else Modifier) {
+                MochiAvatar(
+                    initials = initials,
+                    size = 40.dp,
+                )
+                if (person.showsOwnerPhoto) {
+                    AsyncImage(
+                        model = person.ownerPhotoUrl,
+                        contentDescription = person.effectiveDisplayName,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                    )
+                }
+            }
         },
     )
     }

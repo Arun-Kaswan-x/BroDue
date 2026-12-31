@@ -3162,6 +3162,269 @@ object IonIcons {
             .build()
     }
 
+    val CloudOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "CloudOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        )
+            .apply {
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(400.0f, 240.0f)
+            curveTo(391.11f, 150.46f, 329.0f, 96.0f, 256.0f, 96.0f)
+            curveTo(187.0f, 96.0f, 142.56f, 144.2f, 128.0f, 192.0f)
+            curveTo(68.0f, 198.0f, 16.0f, 241.59f, 16.0f, 304.0f)
+            curveTo(16.0f, 370.0f, 70.0f, 416.0f, 136.0f, 416.0f)
+            horizontalLineTo(396.0f)
+            curveTo(451.0f, 416.0f, 496.0f, 388.56f, 496.0f, 328.0f)
+            curveTo(496.0f, 268.18f, 443.0f, 242.24f, 400.0f, 240.0f)
+            close()
+          }
+            }
+            .build()
+    }
+
+    val PeopleOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PeopleOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        )
+            .apply {
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(402.0f, 168.0f)
+            curveTo(399.07f, 208.67f, 368.9f, 240.0f, 336.0f, 240.0f)
+            curveTo(303.1f, 240.0f, 272.88f, 208.68f, 270.0f, 168.0f)
+            curveTo(267.0f, 125.69f, 296.37f, 96.0f, 336.0f, 96.0f)
+            curveTo(375.63f, 96.0f, 405.0f, 126.46f, 402.0f, 168.0f)
+            close()
+          }
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(336.0f, 304.0f)
+            curveTo(270.83f, 304.0f, 208.16f, 336.37f, 192.46f, 399.41f)
+            curveTo(190.38f, 407.75f, 195.61f, 416.0f, 204.18f, 416.0f)
+            horizontalLineTo(467.83f)
+            curveTo(476.4f, 416.0f, 481.6f, 407.75f, 479.55f, 399.41f)
+            curveTo(463.85f, 335.36f, 401.18f, 304.0f, 336.0f, 304.0f)
+            close()
+          }
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(200.0f, 185.94f)
+            curveTo(197.66f, 218.42f, 173.28f, 244.0f, 147.0f, 244.0f)
+            curveTo(120.72f, 244.0f, 96.3f, 218.43f, 94.0f, 185.94f)
+            curveTo(91.61f, 152.15f, 115.34f, 128.0f, 147.0f, 128.0f)
+            curveTo(178.66f, 128.0f, 202.39f, 152.77f, 200.0f, 185.94f)
+            close()
+          }
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(206.0f, 306.0f)
+            curveTo(187.95f, 297.73f, 168.07f, 294.55f, 147.0f, 294.55f)
+            curveTo(95.0f, 294.55f, 44.9f, 320.4f, 32.35f, 370.75f)
+            curveTo(30.7f, 377.41f, 34.88f, 384.0f, 41.72f, 384.0f)
+            horizontalLineTo(154.0f)
+          }
+            }
+            .build()
+    }
+
+    val KeyOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "KeyOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        )
+            .apply {
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(218.1f, 167.17f)
+            curveTo(218.1f, 180.17f, 218.1f, 192.77f, 222.2f, 204.57f)
+            curveTo(179.1f, 255.17f, 65.3f, 388.87f, 54.7f, 399.07f)
+            curveTo(53.03f, 401.36f, 50.91f, 403.28f, 49.75f, 405.86f)
+            curveTo(48.59f, 408.44f, 48.28f, 411.27f, 48f, 414.07f)
+            curveTo(48f, 422.57f, 53.2f, 430.77f, 57.6f, 435.37f)
+            curveTo(64.2f, 442.27f, 92.4f, 468.37f, 97.6f, 463.37f)
+            curveTo(113f, 448.37f, 116.1f, 444.37f, 122.4f, 438.17f)
+            curveTo(131.9f, 428.87f, 121.4f, 409.87f, 124.7f, 402.17f)
+            reflectiveCurveTo(131.5f, 392.97f, 137.2f, 391.77f)
+            reflectiveCurveTo(153f, 394.67f, 160.9f, 394.77f)
+            curveTo(169.2f, 394.87f, 173.7f, 391.37f, 179.9f, 385.57f)
+            curveTo(184.9f, 380.97f, 188.5f, 376.67f, 188.6f, 369.97f)
+            curveTo(188.8f, 360.97f, 175.8f, 349.07f, 185.5f, 339.57f)
+            reflectiveCurveTo(209.2f, 345.77f, 219.5f, 344.57f)
+            reflectiveCurveTo(242.3f, 329.07f, 243.6f, 322.97f)
+            curveTo(231.9f, 301.17f, 233.9f, 292.27f, 244.3f, 319.97f)
+            curveTo(245f, 316.97f, 251.1f, 309.97f, 255.7f, 308.97f)
+            reflectiveCurveTo(280.7f, 315.87f, 285.3f, 314.87f)
+            curveTo(290.9f, 313.67f, 297.4f, 307.77f, 302.7f, 304.47f)
+            curveTo(318.2f, 311.17f, 332.3f, 313.87f, 350.4f, 313.87f)
+            curveTo(418.9f, 313.87f, 474.4f, 260.47f, 474.4f, 194.67f)
+            reflectiveCurveTo(408.5f, 48f, 340f, 48f)
+            reflectiveCurveTo(218.1f, 101.37f, 218.1f, 167.17f)
+            close()
+            moveTo(400f, 144f)
+            curveTo(400f, 161.67f, 385.67f, 176f, 368f, 176f)
+            curveTo(350.33f, 176f, 336f, 161.67f, 336f, 144f)
+            curveTo(336f, 126.33f, 350.33f, 112f, 368f, 112f)
+            curveTo(385.67f, 112f, 400f, 126.33f, 400f, 144f)
+            close()
+          }
+            }
+            .build()
+    }
+
+    val CloudOfflineOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "CloudOfflineOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        )
+            .apply {
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(93.72f, 183.25f)
+            curveTo(49.49f, 198.05f, 16f, 233.1f, 16f, 288f)
+            curveTo(16f, 354f, 70f, 400f, 136f, 400f)
+            horizontalLineTo(320.37f)
+            moveTo(467.82f, 377.74f)
+            curveTo(485.24f, 363.3f, 496f, 341.61f, 496f, 312f)
+            curveTo(496f, 252.18f, 443f, 226.24f, 400f, 224f)
+            curveTo(391.11f, 134.46f, 329f, 80f, 256f, 80f)
+            curveTo(229.84f, 80f, 207.21f, 86.93f, 188.4f, 98.14f)
+          }
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 10f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(448f, 448f)
+            lineTo(64f, 64f)
+          }
+            }
+            .build()
+    }
+
+    val ExitOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "ExitOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        )
+            .apply {
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 32.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(320f, 176f)
+            verticalLineTo(136f)
+            curveTo(320f, 113.91f, 302.09f, 96f, 280f, 96f)
+            horizontalLineTo(88f)
+            curveTo(65.91f, 96f, 48f, 113.91f, 48f, 136f)
+            verticalLineTo(376f)
+            curveTo(48f, 398.09f, 65.91f, 416f, 88f, 416f)
+            horizontalLineTo(280f)
+            curveTo(302.09f, 416f, 320f, 398.09f, 320f, 376f)
+            verticalLineTo(336f)
+            moveTo(384f, 176f)
+            lineTo(464f, 256f)
+            lineTo(384f, 336f)
+            moveTo(191f, 256f)
+            horizontalLineTo(464f)
+          }
+            }
+            .build()
+    }
+
     val CloudDownloadOutline: ImageVector by lazy {
         ImageVector.Builder(
             name = "CloudDownloadOutline",
@@ -3321,6 +3584,65 @@ object IonIcons {
             arcTo(19.4f, 19.4f, 0.0f, false, false, 326.8f, 479.6f)
             curveTo(415.9f, 449.2f, 480.0f, 363.1f, 480.0f, 261.7f)
             curveTo(480.0f, 134.9f, 379.7f, 32.0f, 256.0f, 32.0f)
+          }
+            }
+            .build()
+    }
+
+    val LinkOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "LinkOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        )
+            .apply {
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 36.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(208.0f, 352.0f)
+            horizontalLineTo(144.0f)
+            arcTo(96.0f, 96.0f, 0.0f, false, true, 144.0f, 160.0f)
+            horizontalLineTo(208.0f)
+          }
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 36.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(304.0f, 160.0f)
+            horizontalLineTo(368.0f)
+            arcTo(96.0f, 96.0f, 0.0f, false, true, 368.0f, 352.0f)
+            horizontalLineTo(304.0f)
+          }
+          path(
+            fill = null,
+            fillAlpha = 1f,
+            stroke = SolidColor(Color.Black),
+            strokeAlpha = 1f,
+            strokeLineWidth = 36.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 1f,
+            pathFillType = PathFillType.Companion.NonZero,
+          ) {
+            moveTo(163.29f, 256.0f)
+            lineTo(350.71f, 256.0f)
           }
             }
             .build()

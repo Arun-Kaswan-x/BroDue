@@ -7,10 +7,14 @@ import com.akk.brodue.common.AutoUnfocusOnPageChange
 import com.akk.brodue.common.SearchAutoFocusScript
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.akk.brodue.common.BroDueSheet
+import com.akk.brodue.common.JoinPage
+import com.akk.brodue.common.pushOnce
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,12 +27,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -41,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.focus.FocusRequester
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
@@ -50,15 +58,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.common.MobileNumberField
+import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.data.CurrencyStore
 import com.akk.brodue.data.PersonStore
+import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
 import com.akk.brodue.pages.home.HomePage
 import com.akk.brodue.pages.logs.LogsPage
 import com.akk.brodue.pages.currencyItem
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButtonDefaults
@@ -83,10 +96,16 @@ import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.navigation.LocalMochiBottomBarInset
+import ui.feice.mochi.navigation.MochiNavHost
+import ui.feice.mochi.navigation.rememberMochiNavigator
+import ui.feice.mochi.theme.LocalContentColor
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
 
 private val TabBarInset = 104.dp
+
+private const val AddPersonRoute = "add-person"
+private const val JoinRoute = "join-group"
 
 private val currencyOptions = persistentListOf(
     "Rupee", "Dollar", "Euro", "Pound", "Yen/Yuan", "Ruble", "Won", "Lira", "Peso", "Dong",
@@ -115,6 +134,22 @@ fun BroDueTabs(
     LaunchedEffect(peopleRefreshKey) {
         if (peopleRefreshKey > 0) people = PersonStore.load(context)
     }
+    // After (re)install + sign-in, restore this account's synced persons from
+    // the server into the local stores so they reappear on Home automatically.
+    var accountUid by remember { mutableStateOf(AuthManager.currentAccount()?.uid) }
+    DisposableEffect(Unit) {
+        val removeListener = AuthManager.addAuthStateListener { accountUid = it?.uid }
+        onDispose { removeListener() }
+    }
+    LaunchedEffect(accountUid) {
+        // Sign-out freezes synced persons locally; reload so Home shows the
+        // temp copies right away instead of the stale synced state.
+        people = PersonStore.load(context)
+        if (accountUid == null) return@LaunchedEffect
+        if (SyncManager.restoreSyncedPersons(context) == SyncManager.RestoreOutcome.CHANGED) {
+            people = PersonStore.load(context)
+        }
+    }
     var name by rememberSaveable { mutableStateOf("") }
     var mobile by rememberSaveable { mutableStateOf("") }
     val defaultCurrencyIndex = CurrencyStore.load(context).coerceIn(0, currencyOptions.lastIndex)
@@ -136,6 +171,7 @@ fun BroDueTabs(
     }
 
     val sheet = rememberMochiSheetState()
+    val addPersonNav = rememberMochiNavigator(AddPersonRoute)
     val mobileFocus = remember { FocusRequester() }
 
 
@@ -219,6 +255,7 @@ fun BroDueTabs(
                                 people = people,
                                 isHomeTabSelected = tab == 0,
                                 onPersonUpdated = onPersonUpdated,
+                                onPeopleReload = { people = PersonStore.load(context) },
                                 peopleRefreshKey = peopleRefreshKey,
                                 searchQuery = query,
                                 searchActive = searching,
@@ -261,8 +298,28 @@ fun BroDueTabs(
         )
     }
 
-    BroDueSheet(state = sheet) {
-        AutoUnfocusOnPageChange(sheetState = sheet)
+    BroDueSheet(
+        state = sheet,
+        navigator = addPersonNav,
+        onDismiss = { if (addPersonNav.canPop) addPersonNav.popTo(0) },
+    ) {
+        AutoUnfocusOnPageChange(navigator = addPersonNav, sheetState = sheet)
+        MochiNavHost(addPersonNav) { route ->
+        when (route) {
+            JoinRoute -> {
+                JoinPage(
+                    onBack = { addPersonNav.pop() },
+                    onJoined = { joined ->
+                        people = people.filter { it.id != joined.id } + joined
+                        sheet.hide()
+                        onPersonClick(joined)
+                    },
+                )
+            }
+            else -> {
+        // NavHost pages stack their children, so the page lays itself out
+        // in a Column like the sheet content did before the nav host.
+        Column(Modifier.fillMaxSize()) {
         // Remount Save once after the first frame: mochi's button text autosizes
         // to fit its first (cold, capped) intrinsic measure, which otherwise
         // sticks as a shrunk label when the drawer is first opened.
@@ -277,6 +334,8 @@ fun BroDueTabs(
                 MochiBarIconButton(
                     onClick = { sheet.hide() },
                     modifier = Modifier.semantics { contentDescription = "Close" },
+                    navId = "mochi.back",
+                    contentKey = "close",
                 ) {
                     MochiIonicon("close")
                 }
@@ -301,6 +360,7 @@ fun BroDueTabs(
                         sheet.hide()
                     },
                     enabled = name.isNotBlank(),
+                    navId = "done",
                 )
                 }
             },
@@ -364,6 +424,32 @@ fun BroDueTabs(
                 },
                 )
             }
+        }
+        // Join an existing group with a code (bottom action; Save in the
+        // header above still works exactly as before).
+        MochiButton(
+            onClick = { addPersonNav.pushOnce(JoinRoute) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+                .navigationBarsPadding(),
+        ) {
+            Image(
+                imageVector = IonIcons.LinkOutline,
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(LocalContentColor.current),
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = "Join",
+                style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
+                minFontScale = 0.99f,
+            )
+        }
+        }
+            }
+        }
         }
     }
 }

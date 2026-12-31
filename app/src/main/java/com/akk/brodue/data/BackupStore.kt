@@ -25,6 +25,12 @@ import java.util.Locale
  * as a single .brodue (JSON) file in Downloads/BroDue/_backups (manual) or
  * Downloads/BroDue/_backups/_autobackup (auto), plus restore from it. Only
  * .brodue files are ever listed/accepted.
+ *
+ * Synced persons (syncEnabled) are NOT backed up: their data lives on the
+ * server and comes back via the sign-in sync restore, so a backup only
+ * carries local-only persons (frozen temp copies included — for them the
+ * local copy is the only one left). On REPLACE restore, synced persons
+ * already on the device are carried over untouched.
  */
 object BackupStore {
     private const val FOLDER = "_backups"
@@ -43,7 +49,11 @@ object BackupStore {
 
         val peopleArray = JSONArray()
         val transactionsByPerson = JSONObject()
-        people.forEach { person ->
+        // Synced persons are left out entirely (see class doc): they are
+        // recovered from the server on sign-in, not from backups. Temp
+        // (frozen) persons are always backed up exactly as-is, writer and
+        // sync details included, since the local copy is the only one left.
+        people.filter { !it.syncEnabled || it.frozen }.forEach { person ->
             peopleArray.put(
                 JSONObject().apply {
                     put("id", person.id)
@@ -52,6 +62,16 @@ object BackupStore {
                     put("currency", person.currency)
                     put("archived", person.archived)
                     put("favorite", person.favorite)
+                    put("syncEnabled", person.syncEnabled)
+                    put("syncVersion", person.syncVersion)
+                    put("myRole", person.myRole)
+                    put("myCanCreate", person.myCanCreate)
+                    put("myEditScope", person.myEditScope)
+                    put("myCanManageMembers", person.myCanManageMembers)
+                    put("sharedAsMe", person.sharedAsMe)
+                    put("ownerName", person.ownerName)
+                    put("ownerPhotoUrl", person.ownerPhotoUrl)
+                    put("frozen", person.frozen)
                 },
             )
             val txs = TransactionStore.load(context, person.key)
@@ -59,6 +79,13 @@ object BackupStore {
             txs.forEach { tx ->
                 txArray.put(
                     JSONObject().apply {
+                        put("id", tx.id)
+                        put("createdBy", tx.createdBy)
+                        put("createdByName", tx.createdByName)
+                        put("createdByPhotoUrl", tx.createdByPhotoUrl)
+                        put("updatedBy", tx.updatedBy)
+                        put("updatedByName", tx.updatedByName)
+                        put("updatedByPhotoUrl", tx.updatedByPhotoUrl)
                         put("type", tx.type)
                         put("amount", tx.amount)
                         put("note", tx.note)
@@ -256,7 +283,9 @@ object BackupStore {
             val root = JSONObject(json)
             if (root.optString("app") != "BroDue") return false
             (root.optJSONArray("people")?.length() ?: 0) > 0 ||
-                root.optJSONObject("transactions")?.length() ?: 0 > 0
+                (root.optJSONObject("transactions")?.length() ?: 0) > 0 ||
+                (root.optJSONArray("categories")?.length() ?: 0) > 0 ||
+                (root.optJSONArray("lists")?.length() ?: 0) > 0
         } catch (_: Exception) {
             false
         }
@@ -285,14 +314,33 @@ object BackupStore {
                     archived = obj.optBoolean("archived", false),
                     favorite = obj.optBoolean("favorite", false),
                     id = obj.optString("id", ""),
+                    syncEnabled = obj.optBoolean("syncEnabled", false),
+                    syncVersion = obj.optLong("syncVersion", 0L),
+                    myRole = obj.optString("myRole", ""),
+                    myCanCreate = obj.optBoolean("myCanCreate", false),
+                    myEditScope = obj.optInt("myEditScope", 0),
+                    myCanManageMembers = obj.optBoolean("myCanManageMembers", false),
+                    sharedAsMe = obj.optBoolean("sharedAsMe", false),
+                    ownerName = obj.optString("ownerName", ""),
+                    ownerPhotoUrl = obj.optString("ownerPhotoUrl", ""),
+                    frozen = obj.optBoolean("frozen", false),
                 )
             }
             val currentPeople = PersonStore.load(context)
             val resultPeople: List<Person> = when (mode) {
                 RestoreMode.REPLACE -> {
-                    // Delete every current person's entries, then take the backup's.
-                    currentPeople.forEach { TransactionStore.remove(context, it.key) }
-                    people
+                    // Delete current entries, then take the backup's — except
+                    // synced persons, which backups leave out: carry the ones
+                    // already on this device over untouched (entries included).
+                    val backupIds = people.map { it.id.ifBlank { it.key } }.toSet()
+                    val carriedSynced = currentPeople.filter {
+                        it.syncEnabled && it.id.ifBlank { it.key } !in backupIds
+                    }
+                    val carriedIds = carriedSynced.map { it.id.ifBlank { it.key } }.toSet()
+                    currentPeople
+                        .filter { it.id.ifBlank { it.key } !in carriedIds }
+                        .forEach { TransactionStore.remove(context, it.key) }
+                    people + carriedSynced
                 }
                 RestoreMode.MERGE -> {
                     // Backup wins per person id; app-only persons are kept untouched.
@@ -318,6 +366,13 @@ object BackupStore {
                             timereal = obj.optLong("timereal"),
                             category = obj.optString("category"),
                             categoryIcon = obj.optString("categoryIcon"),
+                            id = obj.optString("id", ""),
+                            createdBy = obj.optString("createdBy", ""),
+                            createdByName = obj.optString("createdByName", ""),
+                            createdByPhotoUrl = obj.optString("createdByPhotoUrl", ""),
+                            updatedBy = obj.optString("updatedBy", ""),
+                            updatedByName = obj.optString("updatedByName", ""),
+                            updatedByPhotoUrl = obj.optString("updatedByPhotoUrl", ""),
                         )
                     }
                 }

@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.ksp)
 }
 
 // Release signing is opt-in via environment (used by the GitHub Actions
@@ -25,8 +26,10 @@ android {
         applicationId = "com.akk.brodue"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
+        // Cloudflare Worker API (public endpoint URL, not a secret).
+        buildConfigField("String", "WORKER_BASE_URL", "\"https://brodue-sync.akkxgit.workers.dev\"")
     }
 
     signingConfigs {
@@ -44,6 +47,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = ".debug"
+            buildConfigField("String", "WORKER_BASE_URL", "\"https://brodue-sync-dev.akkxgit.workers.dev\"")
         }
         release {
             isMinifyEnabled = true
@@ -77,6 +81,9 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
+    implementation(libs.coil.compose)
+    implementation(libs.firebase.messaging)
+    implementation(libs.work.runtime.ktx)
 }
 
 kotlin {

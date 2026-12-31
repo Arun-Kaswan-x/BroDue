@@ -3,6 +3,7 @@
 
 package com.akk.brodue
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -43,6 +44,7 @@ import ui.feice.mochi.effect.content.revealOrChange
 import ui.feice.mochi.effect.content.rememberMochiThemeRevealState
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiSheetState
 import ui.feice.mochi.basic.rememberMochiSheetState
 import ui.feice.mochi.basic.MochiToastHost
@@ -53,15 +55,24 @@ import ui.feice.mochi.navigation.rememberMochiNavigator
 import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 
 class MainActivity : ComponentActivity() {
+    // Person opened from an entry notification tap (person id from the intent).
+    private val pendingPersonId = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         mochiEnableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { BroDueApp() }
+        pendingPersonId.value = intent?.getStringExtra(com.akk.brodue.data.sync.SyncWorker.EXTRA_PERSON_ID)
+        setContent { BroDueApp(pendingPersonId = pendingPersonId.value) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pendingPersonId.value = intent.getStringExtra(com.akk.brodue.data.sync.SyncWorker.EXTRA_PERSON_ID)
     }
 }
 
 @Composable
-fun BroDueApp(modifier: Modifier = Modifier) {
+fun BroDueApp(modifier: Modifier = Modifier, pendingPersonId: String? = null) {
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     var themeSetting by remember {
@@ -138,6 +149,17 @@ fun BroDueApp(modifier: Modifier = Modifier) {
     val updateSheetState: MochiSheetState =
         rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
     val updateScope = rememberCoroutineScope()
+    // Register this device for sync push wake-ups when already signed in.
+    LaunchedEffect(Unit) {
+        if (com.akk.brodue.auth.AuthManager.currentAccount() != null) {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                val token = task.result
+                if (task.isSuccessful && !token.isNullOrBlank()) {
+                    updateScope.launch { com.akk.brodue.data.sync.SyncManager.registerDevice(context, token) }
+                }
+            }
+        }
+    }
     val currentVersionName = BuildConfig.VERSION_NAME
     LaunchedEffect(Unit) {
         fun applyRelease(release: Triple<String, String, String?>, alreadyDownloaded: Boolean) {
@@ -193,6 +215,13 @@ fun BroDueApp(modifier: Modifier = Modifier) {
     }
     MochiThemeRevealHost(state = revealState) {
         val nav = rememberMochiNavigator(BroDueRoutes.Home)
+        // Notification deep link: open the tapped entry's person page.
+        LaunchedEffect(pendingPersonId) {
+            val pid = pendingPersonId ?: return@LaunchedEffect
+            val target = com.akk.brodue.data.PersonStore.load(context).firstOrNull { it.id == pid } ?: return@LaunchedEffect
+            selectedPerson = target
+            if (nav.current != BroDueRoutes.Person) nav.push(BroDueRoutes.Person)
+        }
         BroDueTheme(
             isDark = isDark,
             liquidGlass = liquidGlass,

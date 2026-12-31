@@ -65,6 +65,7 @@ ICONS = [
     ("time-outline", "TimeOutline"),
     ("ellipsis-vertical", "EllipsisVertical"),
     ("flask", "Flask"),
+    ("link-outline", "LinkOutline"),
 ]
 
 NUM_RE = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")

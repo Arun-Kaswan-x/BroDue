@@ -57,6 +57,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -68,12 +73,21 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akk.brodue.data.PersonStore
+import com.akk.brodue.data.sync.SyncManager
+import com.akk.brodue.data.sync.SyncResult
+import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.data.Transaction
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.pages.currencyItem
 import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.model.Person
+import coil.compose.AsyncImage
+import com.akk.brodue.model.effectiveDisplayName
+import com.akk.brodue.model.isSyncOwner
+import com.akk.brodue.model.showsAsOwner
+import com.akk.brodue.model.showsOwnerPhoto
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -92,6 +106,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import ui.feice.mochi.anim.MochiMotionTokens
 import ui.feice.mochi.basic.MochiAvatar
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiBarIconButton
@@ -121,7 +136,9 @@ import ui.feice.mochi.chart.MochiChartDefaults
 import ui.feice.mochi.chart.MochiChartPoint
 import ui.feice.mochi.chart.MochiChartSeries
 import ui.feice.mochi.chart.MochiSectorChart
+import ui.feice.mochi.effect.content.MochiBlurCrossfade
 import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurTransitions
 import ui.feice.mochi.effect.content.MochiCounterText
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
@@ -1196,6 +1213,7 @@ internal fun showArchiveUndoToast(
         val restored = archivedPerson.copy(archived = false)
         PersonStore.save(context, PersonStore.load(context).map { if (it.id == archivedPerson.id) restored else it })
         onPersonUpdated(restored)
+        // Archive is local-only: nothing to sync on undo.
     }
 }
 
@@ -1285,7 +1303,10 @@ internal fun PersonInfoContent(
     val sendColor = palette.red
     val infoNav = navigator ?: rememberMochiNavigator(InfoRoute)
     val shareToast = rememberMochiToastState()
+    val scope = rememberCoroutineScope()
     var shareDownloadMode by rememberSaveable { mutableStateOf(false) }
+    var personEditSaving by remember { mutableStateOf(false) }
+    var saveButtonWidthPx by remember { mutableIntStateOf(0) }
     var editName by remember { mutableStateOf("") }
     var editMobile by remember { mutableStateOf("") }
     var editCurrencyIndex by remember { mutableIntStateOf(0) }
@@ -1294,10 +1315,20 @@ internal fun PersonInfoContent(
     val totalGave = transactions.filter { it.type == "Send" }.sumOf { it.amount }
     val receivedCount = transactions.count { it.type == "Receive" }
     val gaveCount = transactions.count { it.type == "Send" }
+    fun personSyncFailureTitle(result: SyncResult): String = when (result.status) {
+        SyncStatus.NOT_SIGNED_IN -> "Couldn't save - sign in to sync"
+        SyncStatus.QUOTA_FULL -> "Couldn't save - sync limit reached"
+        SyncStatus.FORBIDDEN -> "Only the owner can do this"
+        else -> "Couldn't save - check your internet and try again"
+    }
+
     // Saves the edit page: updates the stored person (transactions stay keyed by
     // the stable id, so nothing moves) and notifies the caller (Home/Logs refresh).
+    // Synced persons save to the server first (owner-only PATCH) so the change
+    // reaches every device; the edit page stays open on failure for retry.
     fun savePersonEdit() {
         val old = person
+        if (old.frozen) return
         val updated = old.copy(
             name = editName.trim(),
             mobile = editMobile.trim(),
@@ -1307,22 +1338,51 @@ internal fun PersonInfoContent(
             infoNav.pop()
             return
         }
-        val updatedPeople = PersonStore.load(context).map { if (it.id == old.id) updated else it }
-        PersonStore.save(context, updatedPeople)
-        // Transactions are keyed by the person's stable id, so edits never move them.
-        onPersonUpdated(updated)
-        infoNav.pop()
+        fun applyLocal(saved: Person) {
+            PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
+            // Transactions are keyed by the person's stable id, so edits never move them.
+            onPersonUpdated(saved)
+            infoNav.pop()
+        }
+        if (!old.syncEnabled) {
+            applyLocal(updated)
+            return
+        }
+        personEditSaving = true
+        scope.launch {
+            val result = SyncManager.updatePersonDetails(context, updated)
+            if (result.status == SyncStatus.SYNCED) {
+                // Keep personEditSaving=true while popping so the exit element
+                // is the loading pill, morphing into the Info page's Edit button.
+                // Reset shortly after the morph finishes so reopening the
+                // page never inherits a stuck loading state.
+                applyLocal(updated.copy(syncVersion = result.version.coerceAtLeast(updated.syncVersion)))
+                delay(600)
+                personEditSaving = false
+            } else {
+                personEditSaving = false
+                shareToast.show(title = personSyncFailureTitle(result), durationMillis = 4000)
+            }
+        }
     }
 
     // Archives/unarchives this person: only the archived flag changes; the person
-    // record and all transactions stay exactly as they are.
+    // record and all transactions stay exactly as they are. Archive is a
+    // local-only feature (never stored on or fetched from the database),
+    // for synced and local persons alike.
     fun setPersonArchived(archived: Boolean) {
         val old = person
+        if (old.syncEnabled) return // synced persons cannot be archived until sync is off / group left
         if (old.archived == archived) return
-        val updated = old.copy(archived = archived)
-        PersonStore.save(context, PersonStore.load(context).map { if (it.id == old.id) updated else it })
-        onPersonUpdated(updated)
-        if (archived) onArchiveUndoToast?.invoke(updated) else onUnarchivedToast?.invoke(updated)
+        val saved = old.copy(archived = archived)
+        PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
+        onPersonUpdated(saved)
+        if (archived) {
+            onArchiveUndoToast?.invoke(saved)
+            onArchived()
+        } else {
+            onUnarchivedToast?.invoke(saved)
+        }
     }
     MochiToastHost(state = shareToast)
     AutoUnfocusOnPageChange(navigator = infoNav, sheetState = sheetState)
@@ -1383,19 +1443,60 @@ internal fun PersonInfoContent(
                             title = "Edit Person",
                             navigationIcon = { MochiBackButton() },
                             actions = {
-                                MochiBarButton(
-                                    text = "Save",
-                                    onClick = {
-                                        savePersonEdit()
-                                    },
-                                    enabled = canSavePerson,
-                                    colors = if (canSavePerson) {
-                                        MochiButtonDefaults.colors(MochiButtonStyle.Filled)
-                                    } else {
-                                        MochiButtonDefaults.barColors()
-                                    },
-                                    navId = "save",
-                                )
+                                // Static shell (morphs with the Info page's Edit
+                                // pencil via navId "edit"); only its content
+                                // crossfades — "Save" blurs out, spinner blurs in.
+                                val savePersonColors = if (canSavePerson) {
+                                    MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                                } else {
+                                    MochiButtonDefaults.barColors()
+                                }
+                                // Shell text stays real (so it morphs with the
+                                // button across pages); only its color fades
+                                // out while the spinner blurs in.
+                                val saveTextAlpha by animateFloatAsState(if (personEditSaving) 0f else 1f, tween(150))
+                                Box(contentAlignment = Alignment.Center) {
+                                    // Invisible measuring copy: captures exact Save width.
+                                    MochiBarButton(
+                                        text = "Save",
+                                        onClick = {},
+                                        enabled = false,
+                                        colors = savePersonColors,
+                                        modifier = Modifier
+                                            .alpha(0f)
+                                            .onGloballyPositioned { if (it.size.width > 0) saveButtonWidthPx = it.size.width },
+                                    )
+                                    MochiBarButton(
+                                        text = "Save",
+                                        onClick = {
+                                            if (!personEditSaving && canSavePerson) {
+                                                savePersonEdit()
+                                            }
+                                        },
+                                        enabled = personEditSaving || canSavePerson,
+                                        colors = savePersonColors.copy(content = savePersonColors.content.copy(alpha = saveTextAlpha)),
+                                        modifier = Modifier
+                                            .then(
+                                                if (saveButtonWidthPx > 0) {
+                                                    Modifier.width(with(LocalDensity.current) { saveButtonWidthPx.toDp() })
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .semantics { contentDescription = if (personEditSaving) "Saving" else "Save" },
+                                        navId = "edit",
+                                    )
+                                    MochiBlurCrossfade(personEditSaving, transition = MochiBlurTransitions.Subtle, contentAlignment = Alignment.Center) { isSaving ->
+                                        if (isSaving) {
+                                            MochiActivityIndicator(
+                                                size = 18.dp,
+                                                color = if (canSavePerson) Color.White else MochiTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        } else {
+                                            Box(Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
                             },
                         )
                         Spacer(Modifier.height(8.dp))
@@ -1478,8 +1579,12 @@ internal fun PersonInfoContent(
                             },
                             actions = {
                                 // Edit button like the entry drawer's: create icon only.
+                                // Owner-only on synced persons (viewers/writers don't see it);
+                                // frozen detached copies are read-only too.
+                                if (person.isSyncOwner && !person.frozen) {
                                 MochiBarIconButton(
                                     onClick = {
+                                        personEditSaving = false
                                         editName = person.name
                                         editMobile = person.mobile.orEmpty()
                                         editCurrencyIndex = personCurrencyOptions
@@ -1493,6 +1598,18 @@ internal fun PersonInfoContent(
                                 ) {
                                     MochiIonicon("create")
                                 }
+                                } else {
+                                    // No Edit affordance by role: OK fills the slot.
+                                    MochiBarIconButton(
+                                        onClick = { onCloseSheet() },
+                                        modifier = Modifier.semantics { contentDescription = "OK" },
+                                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled),
+                                        navId = "done",
+                                        contentKey = "checkmark",
+                                    ) {
+                                        MochiIonicon("checkmark")
+                                    }
+                                }
                             },
                         )
         Column(
@@ -1504,19 +1621,39 @@ internal fun PersonInfoContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Same initials rule as the Home avatar: max two letters, only from multi-word names.
-                val initials = (person.name).trim().split(Regex("\\s+"))
+                val initials = (person.effectiveDisplayName).trim().split(Regex("\\s+"))
                     .filter { it.isNotEmpty() }
                     .take(2)
                     .joinToString("") { it.first().uppercase() }
-                MochiAvatar(initials = initials, size = 120.dp)
+                Box {
+                    MochiAvatar(initials = initials, size = 120.dp)
+                    if (person.showsOwnerPhoto) {
+                        AsyncImage(
+                            model = person.ownerPhotoUrl,
+                            contentDescription = person.effectiveDisplayName,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(120.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = person.name,
+                    text = person.effectiveDisplayName,
                     modifier = Modifier.fillMaxWidth(),
                     style = MochiTheme.textStyles.largeTitle.copy(textAlign = TextAlign.Center),
                     color = MochiTheme.colorScheme.onSurface,
                     maxLines = 2,
                 )
+                if (person.showsAsOwner) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = person.name,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MochiTheme.textStyles.footnote.copy(textAlign = TextAlign.Center),
+                        color = MochiTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.height(20.dp))
                 val mobile = person.mobile.orEmpty()
                 MochiButtonGroup {
@@ -1719,7 +1856,14 @@ internal fun PersonInfoContent(
             // Archive: single tap opens the confirmation popup (same as Home's).
             // Only sets the archived flag (person hidden from Home main list, kept
             // under Archived); no data is deleted.
+            // Archive is local-only, and locked entirely while synced:
+            // turn sync off (owner) or leave the group (member) first.
+            // The two states blur-crossfade into each other when sync toggles.
             var showArchiveConfirm by remember { mutableStateOf(false) }
+            var showSyncOffConfirm by remember { mutableStateOf(false) }
+            var syncOffInProgress by remember { mutableStateOf(false) }
+            MochiBlurCrossfade(person.syncEnabled, modifier = Modifier.fillMaxWidth()) { synced ->
+                if (!synced) {
             MochiButton(
                 onClick = {
                     if (person.archived) {
@@ -1772,13 +1916,109 @@ internal fun PersonInfoContent(
                             onClick = {
                                 showArchiveConfirm = false
                                 setPersonArchived(true)
-                                onArchived()
                             },
                         ),
                     ),
                 )
             }
-        }
+                } else {
+                // Synced persons can't be archived: owner disables sync,
+                // member leaves the group (both confirmed in a dialog).
+                val syncOffLabel = if (person.isSyncOwner) "Disable Sync" else "Leave the Group"
+                val syncOffIcon = if (person.isSyncOwner) IonIcons.CloudOfflineOutline else IonIcons.ExitOutline
+                val syncRed = LocalIosPalette.current.red
+                MochiButton(
+                    onClick = { showSyncOffConfirm = true },
+                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal).copy(
+                        container = syncRed.copy(alpha = 0.15f),
+                        content = syncRed,
+                        pressedContainer = syncRed.copy(alpha = 0.22f),
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                        .semantics { contentDescription = syncOffLabel },
+                ) {
+                    Image(
+                        imageVector = syncOffIcon,
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(LocalContentColor.current),
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = syncOffLabel,
+                        minFontScale = 0.99f,
+                    )
+                }
+                if (showSyncOffConfirm) {
+                    MochiDialog(
+                        visible = true,
+                        onDismissRequest = { if (!syncOffInProgress) showSyncOffConfirm = false },
+                        title = if (person.isSyncOwner) "Disable sync?" else "Leave the group?",
+                        message = if (person.isSyncOwner) {
+                            "Syncing will stop for \"${person.name}\". Its cloud copy will be removed for everyone in the group. A copy stays on this device."
+                        } else {
+                            "You will leave this group and lose access to its cloud data. A copy stays on this device."
+                        },
+                        colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
+                        actions = persistentListOf(
+                            MochiDialogAction(
+                                label = "Cancel",
+                                role = MochiDialogActionRole.Cancel,
+                                onClick = { if (!syncOffInProgress) showSyncOffConfirm = false },
+                            ),
+                            MochiDialogAction(
+                                label = if (syncOffInProgress) {
+                                    if (person.isSyncOwner) "Disabling…" else "Leaving…"
+                                } else {
+                                    syncOffLabel
+                                },
+                                role = MochiDialogActionRole.Destructive,
+                                holdToConfirm = true,
+                                onClick = {
+                                    if (syncOffInProgress) return@MochiDialogAction
+                                    syncOffInProgress = true
+                                    scope.launch {
+                                        val storedPerson = PersonStore.load(context).firstOrNull { it.id == person.id } ?: person
+                                        if (!SyncManager.fetchPendingBeforeDetach(context, storedPerson)) {
+                                            syncOffInProgress = false
+                                            showSyncOffConfirm = false
+                                            shareToast.show(
+                                                title = "Couldn't fetch latest entries - check your internet and try again",
+                                                durationMillis = 4000,
+                                            )
+                                            return@launch
+                                        }
+                                        val result = SyncManager.unsyncPerson(context, person.id)
+                                        syncOffInProgress = false
+                                        showSyncOffConfirm = false
+                                        if (result.status == SyncStatus.SYNCED || result.status == SyncStatus.NOT_SIGNED_IN) {
+                                            val saved = storedPerson.copy(syncEnabled = false, frozen = true)
+                                            PersonStore.save(context, PersonStore.load(context).map { if (it.id == saved.id) saved else it })
+                                            onPersonUpdated(saved)
+                                            shareToast.show(
+                                                title = "${person.name} - Sync off",
+                                                icon = { tint ->
+                                                    Image(
+                                                        imageVector = syncOffIcon,
+                                                        contentDescription = null,
+                                                        colorFilter = ColorFilter.tint(tint),
+                                                        modifier = Modifier.size(24.dp),
+                                                    )
+                                                },
+                                                durationMillis = 3500,
+                                            )
+                                            onCloseSheet()
+                                        } else {
+                                            shareToast.show(title = "Couldn't turn off sync - try again", durationMillis = 4000)
+                                        }
+                                    }
+                                },
+                            ),
+                        ),
+                    )
+                }
+            }
+                }
+            }
                     }
                 }
             }

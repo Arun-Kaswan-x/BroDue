@@ -1,0 +1,26 @@
+name = "brodue-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Production (default environment): wrangler deploy
+[[d1_databases]]
+binding = "DB"
+database_name = "brodue-prod"
+database_id = "4a858839-ef43-4361-97af-3c905372da8a"
+migrations_dir = "migrations"
+
+[vars]
+FIREBASE_PROJECT_ID = "akk-brodue"
+
+# Development environment: wrangler dev --env dev / wrangler deploy --env dev
+[env.dev]
+name = "brodue-sync-dev"
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "brodue-dev"
+database_id = "d2104f11-5d3a-4b06-93bf-263e8d4a8e47"
+migrations_dir = "migrations"
+
+[env.dev.vars]
+FIREBASE_PROJECT_ID = "akk-brodue"
