@@ -548,12 +548,32 @@ object SyncManager {
         pullAndApplyResult(context, person) != PullResult.Failed
 
     /**
+     * Sign-out rule: every synced person becomes a frozen temp copy
+     * (read-only, like a kicked or disabled group's copy). All local data
+     * stays on the device; while signed out nothing in them can change,
+     * and Make Editable can still spawn a clean editable copy. Signing
+     * back in replaces these temp copies with the server data again
+     * (see the frozen branch in [restoreSyncedPersons]).
+     */
+    fun freezeSyncedPersons(context: Context) {
+        val people = PersonStore.load(context)
+        val frozen = people.map {
+            if (it.syncEnabled) it.copy(syncEnabled = false, frozen = true) else it
+        }
+        if (frozen != people) PersonStore.save(context, frozen)
+    }
+
+    /**
      * Restores this account's synced persons into the local stores (the
      * reinstall case): fetches the server list once, downloads full data only
      * for groups missing locally, pulls deltas only for groups whose server
      * version is ahead, and drops local copies the server no longer has
      * (unsynced/removed while away). Local-only persons are never touched;
      * over-quota accounts skip reconciliation entirely (list call is 403).
+     * Frozen temp copies the server still has (sign-out, removal) are
+     * replaced wholesale with the server data and unfrozen, keeping only
+     * the local-only favorite flag; archived clears because synced
+     * persons cannot be archived.
      */
     suspend fun restoreSyncedPersons(context: Context): RestoreOutcome = withContext(Dispatchers.IO) {
         val (code, json) = call("GET", "/persons")
@@ -577,7 +597,23 @@ object SyncManager {
                         changed = true
                     }
                 }
-                local.frozen -> Unit // detached temp copy: never auto-resynced on restore
+                local.frozen -> {
+                    // Temp copy of a group the server still has for this
+                    // account (e.g. frozen by sign-out, possibly archived
+                    // while signed out): replace all of its data with the
+                    // database data and unfreeze it. Synced persons cannot
+                    // stay archived, so archived clears; favorite carries over.
+                    val group = fetchSyncedGroup(pid)
+                    if (group != null) {
+                        val revived = group.person.copy(
+                            archived = false,
+                            favorite = local.favorite,
+                        )
+                        PersonStore.save(context, PersonStore.load(context).map { if (it.id == pid) revived else it })
+                        TransactionStore.save(context, revived.key, group.entries)
+                        changed = true
+                    }
+                }
                 local.syncVersion < serverVersion -> {
                     val outcome = pullAndApply(context, local.copy(syncEnabled = true))
                     if (outcome != null) {
@@ -586,7 +622,7 @@ object SyncManager {
                         // syncEnabled flag; make sure restored groups show synced.
                         val stored = PersonStore.load(context).firstOrNull { it.id == pid }
                         if (stored != null && !stored.syncEnabled) {
-                            val enabled = stored.copy(syncEnabled = true)
+                            val enabled = stored.copy(syncEnabled = true, archived = false)
                             PersonStore.save(context, PersonStore.load(context).map { if (it.id == pid) enabled else it })
                         }
                     }
@@ -596,6 +632,7 @@ object SyncManager {
                     val enabled = if (membership != null) {
                         local.copy(
                             syncEnabled = true,
+                            archived = false,
                             frozen = false,
                             myRole = membership.optString("role"),
                             myCanCreate = membership.optBoolean("canCreate"),
@@ -606,7 +643,7 @@ object SyncManager {
                             ownerPhotoUrl = sp.optNullableString("ownerPhotoUrl") ?: local.ownerPhotoUrl,
                         )
                     } else {
-                        local.copy(syncEnabled = true, frozen = false)
+                        local.copy(syncEnabled = true, archived = false, frozen = false)
                     }
                     PersonStore.save(context, PersonStore.load(context).map { if (it.id == pid) enabled else it })
                     changed = true
@@ -649,6 +686,7 @@ object SyncManager {
     private data class RefreshGateState(var streak: Int = 0, var lastAt: Long = 0L, var waitMs: Long = 0L)
 
     private const val REFRESH_MAX_WAIT_MS = 15_000L
+    private const val DEVICE_REG_PREFS = "brodu_device_reg"
     private val refreshGates = java.util.concurrent.ConcurrentHashMap<String, RefreshGateState>()
 
     /** Returns remaining wait ms when limited, or 0 when this attempt may run. */
@@ -767,7 +805,17 @@ object SyncManager {
     }
 
     suspend fun registerDevice(context: Context, token: String): Boolean {
+        // The launch-time call used to re-register (and re-read the user row
+        // and quota) on every start. Skip the network entirely when this
+        // exact account+token pair is already registered on the server;
+        // profile refreshes still ride along on the regular sync calls.
+        val uid = AuthManager.currentAccount()?.uid ?: return false
+        val prefs = context.getSharedPreferences(DEVICE_REG_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("uid", null) == uid && prefs.getString("token", null) == token) return true
         val (code, _) = call("POST", "/auth/register", JSONObject().put("deviceToken", token))
+        if (code in 200..299) {
+            prefs.edit().putString("uid", uid).putString("token", token).apply()
+        }
         return code in 200..299
     }
 }

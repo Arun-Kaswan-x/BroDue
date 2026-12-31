@@ -142,6 +142,9 @@ fun BroDueTabs(
         onDispose { removeListener() }
     }
     LaunchedEffect(accountUid) {
+        // Sign-out freezes synced persons locally; reload so Home shows the
+        // temp copies right away instead of the stale synced state.
+        people = PersonStore.load(context)
         if (accountUid == null) return@LaunchedEffect
         if (SyncManager.restoreSyncedPersons(context) == SyncManager.RestoreOutcome.CHANGED) {
             people = PersonStore.load(context)

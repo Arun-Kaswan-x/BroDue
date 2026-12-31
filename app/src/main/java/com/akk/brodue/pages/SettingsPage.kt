@@ -496,7 +496,7 @@ fun SettingsPage(
         visible = showSignOutDialog,
         onDismissRequest = { showSignOutDialog = false },
         title = "Sign out?",
-        message = "You will sign out of your Google account in BroDue. Your local data stays on this device, and you can sign in again any time.",
+        message = "You will sign out of your Google account in BroDue. Your local data stays on this device, and synced groups stay as read-only copies until you sign in again. You can sign in again any time.",
         colors = MochiDialogDefaults.colors(container = MochiTheme.colorScheme.surfaceContainerLowest, message = MochiTheme.colorScheme.onSurfaceVariant),
         actions = persistentListOf(
             MochiDialogAction(

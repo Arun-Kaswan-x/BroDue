@@ -16,6 +16,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
+import com.akk.brodue.data.sync.SyncManager
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -91,6 +92,9 @@ object AuthManager {
     }
 
     suspend fun signOut(context: Context) {
+        // Synced persons turn into frozen temp copies first, so nothing
+        // cloud-backed stays live (or editable) while signed out.
+        SyncManager.freezeSyncedPersons(context)
         auth.signOut()
         try {
             CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())

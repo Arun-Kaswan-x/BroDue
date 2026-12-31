@@ -1074,18 +1074,37 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
       if (!person) return json({ error: "not_found" }, 404);
       const entryRows = await allRows(
         db,
-        `SELECT e.*, u.name AS author_name, u.photo_url AS author_photo_url,
-                eu.name AS editor_name, eu.photo_url AS editor_photo_url
-         FROM entries e LEFT JOIN users u ON u.uid = e.created_by
-         LEFT JOIN users eu ON eu.uid = e.updated_by
-         WHERE e.person_id = ? AND e.version > ? ORDER BY e.version ASC LIMIT 501`,
+        `SELECT * FROM entries
+         WHERE person_id = ? AND version > ? ORDER BY version ASC LIMIT 501`,
         personId, since,
       );
       const hasMore = entryRows.length > 500;
       const page = hasMore ? entryRows.slice(0, 500) : entryRows;
+      // Author/editor identities are fetched once per distinct user instead
+      // of probing the users table twice for every entry row.
+      const authorIds = [...new Set(page.flatMap((r) =>
+        [r.created_by, r.updated_by].filter((v) => typeof v === "string" && v.length > 0),
+      ))] as string[];
+      const usersById = new Map<string, Row>();
+      for (let i = 0; i < authorIds.length; i += 500) {
+        const chunk = authorIds.slice(i, i + 500);
+        const rows = await allRows(
+          db,
+          `SELECT uid, name, photo_url FROM users WHERE uid IN (${chunk.map(() => "?").join(",")})`,
+          ...chunk,
+        );
+        rows.forEach((r) => usersById.set(r.uid, r));
+      }
+      const entries = page.map((r) => serializeEntry({
+        ...r,
+        author_name: usersById.get(r.created_by)?.name ?? null,
+        author_photo_url: usersById.get(r.created_by)?.photo_url ?? null,
+        editor_name: usersById.get(r.updated_by)?.name ?? null,
+        editor_photo_url: usersById.get(r.updated_by)?.photo_url ?? null,
+      }));
       return json({
         person: serializePerson(person),
-        entries: page.map(serializeEntry),
+        entries,
         hasMore,
         cursor: hasMore ? Number(page[page.length - 1].version) : Number(person.version),
         myMembership: serializeMembership(membership),
