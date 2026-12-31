@@ -633,7 +633,7 @@ fun LogsPage(
                         onLongPressEdit = { openEntry(person, tx, editing = true) },
                         onLongPressDelete = { deleteConfirmEntry = person to tx },
                         showLongPressMenu = person.canEditEntry(tx, AuthManager.currentAccount()?.uid),
-                        authorName = if (person.syncEnabled) tx.updatedByName.ifBlank {
+                        authorName = if (person.syncEnabled || person.frozen) tx.updatedByName.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
                                 AuthManager.currentAccount()?.name.orEmpty()
                             } else {
@@ -646,7 +646,7 @@ fun LogsPage(
                                 }
                             }
                         } else "",
-                        authorPhotoUrl = if (person.syncEnabled) tx.updatedByPhotoUrl.ifBlank {
+                        authorPhotoUrl = if (person.syncEnabled || person.frozen) tx.updatedByPhotoUrl.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
                                 AuthManager.currentAccount()?.photoUrl.orEmpty()
                             } else {
@@ -999,7 +999,7 @@ fun LogsPage(
                     showReset = false,
                     alwaysShowSelectedCategory = true,
                     savedAtMillis = editingTx?.timereal,
-                    authorName = if (editingPerson?.syncEnabled == true) editingTx?.let { tx ->
+                    authorName = if (editingPerson?.syncEnabled == true || editingPerson?.frozen == true) editingTx?.let { tx ->
                         // Last editor first; then original author; then owner fallback.
                         tx.updatedByName.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
@@ -1015,7 +1015,7 @@ fun LogsPage(
                             }
                         }
                     } ?: "" else "",
-                    authorPhotoUrl = if (editingPerson?.syncEnabled == true) editingTx?.let { tx ->
+                    authorPhotoUrl = if (editingPerson?.syncEnabled == true || editingPerson?.frozen == true) editingTx?.let { tx ->
                         tx.updatedByPhotoUrl.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
                                 AuthManager.currentAccount()?.photoUrl.orEmpty()

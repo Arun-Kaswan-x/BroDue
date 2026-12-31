@@ -20,6 +20,7 @@ import com.akk.brodue.common.showArchiveUndoToast
 import com.akk.brodue.common.showEntryDeletedUndoToast
 import com.akk.brodue.common.showRestoredToast
 import com.akk.brodue.common.ShareDownloadDrawer
+import com.akk.brodue.common.MakeEditableButton
 import com.akk.brodue.common.SyncDrawer
 import com.akk.brodue.common.ShareOptionsContent
 import com.akk.brodue.common.ShareExport
@@ -214,6 +215,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import ui.feice.mochi.effect.content.MochiBlurCrossfade
+import ui.feice.mochi.effect.content.MochiBlurPortal
 import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.effect.content.MochiCounterText
 import ui.feice.mochi.effect.content.MochiBlurVisibility
@@ -347,7 +349,6 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     val visibleCategories = allCategories.filterNot { it.name in hiddenCategories }
     val personKey = person?.key ?: ""
     val currentUid = AuthManager.currentAccount()?.uid
-    val personListState = rememberLazyListState()
     var transactions by remember(personKey, context) { mutableStateOf(TransactionStore.load(context, personKey)) }
     val netBalance = transactions.sumOf { tx ->
         if (tx.type == "Receive") tx.amount else -tx.amount
@@ -655,9 +656,25 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     )
     val receiveInteraction = remember { MutableInteractionSource() }
     val sendInteraction = remember { MutableInteractionSource() }
-    // The scaffold's own top-bar backdrop, captured in its actions below so
-    // the footer glass buttons reuse the same recording (no second capture).
-    var scaffoldBackdrop by remember { mutableStateOf<ui.feice.mochi.effect.glass.MochiBackdrop?>(null) }
+    // Entire page blur-transitions when the displayed person changes (e.g.
+    // temp person -> editable copy via Make Editable instead of an instant
+    // swap). Keyed by person identity; each side keeps its own list state.
+    // The person is snapshotted per slot (remember by portal key) so the
+    // exiting side keeps rendering the old person until it has blurred
+    // away, instead of flashing the new person first.
+    MochiBlurPortal(
+        targetState = personKey,
+        modifier = Modifier.fillMaxSize(),
+        // Very prominent blur: peak radius far past the 14.dp default, on a
+        // slow settle so the blur is unmistakable.
+        maxBlur = 60.dp,
+        spec = MochiSprings.smooth(900, visibilityThreshold = 0.001f),
+    ) { portalKey ->
+        val person = remember(portalKey) { person }
+        // The scaffold's own top-bar backdrop, captured in its actions below so
+        // the footer glass buttons reuse the same recording (no second capture).
+        var scaffoldBackdrop by remember { mutableStateOf<ui.feice.mochi.effect.glass.MochiBackdrop?>(null) }
+        val personListState = rememberLazyListState()
     Box(modifier = Modifier.fillMaxSize().background(MochiDefaults.groupedBackground())) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -667,18 +684,24 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             contentSpacing = 15.dp,
             modifier = modifier,
             listState = personListState,
-            onRefresh = {
-                val current = person
-                if (current?.syncEnabled == true) {
-                    when (val result = SyncManager.manualRefreshPerson(context, current)) {
-                        SyncManager.ManualRefreshResult.Done -> {
-                            transactions = TransactionStore.load(context, personKey)
-                            PersonStore.load(context).firstOrNull { it.id == current.id }?.let { onPersonUpdated(it) }
+            // Swipe-to-refresh only for a synced person while signed in;
+            // otherwise no pull gesture / loading indicator at all.
+            onRefresh = if (person?.syncEnabled == true && AuthManager.currentAccount() != null) {
+                {
+                    val current = person
+                    if (current?.syncEnabled == true) {
+                        when (val result = SyncManager.manualRefreshPerson(context, current)) {
+                            SyncManager.ManualRefreshResult.Done -> {
+                                transactions = TransactionStore.load(context, personKey)
+                                PersonStore.load(context).firstOrNull { it.id == current.id }?.let { onPersonUpdated(it) }
+                            }
+                            is SyncManager.ManualRefreshResult.RateLimited -> Unit
+                            SyncManager.ManualRefreshResult.Failed -> Unit
                         }
-                        is SyncManager.ManualRefreshResult.RateLimited -> Unit
-                        SyncManager.ManualRefreshResult.Failed -> Unit
                     }
                 }
+            } else {
+                null
             },
             navigationIcon = {
                 MochiBackButton()
@@ -1057,7 +1080,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                 onLongPressEdit = { openEntry(tx, editing = true) },
                                 onLongPressDelete = { deleteConfirmTx = tx },
                                 showLongPressMenu = person?.canEditEntry(tx, currentUid) == true,
-                                authorName = if (person?.syncEnabled == true) tx.updatedByName.ifBlank {
+                                authorName = if (person?.syncEnabled == true || person?.frozen == true) tx.updatedByName.ifBlank {
                                     if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
                                         AuthManager.currentAccount()?.name.orEmpty()
                                     } else {
@@ -1070,7 +1093,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                         }
                                     }
                                 } else "",
-                                authorPhotoUrl = if (person?.syncEnabled == true) tx.updatedByPhotoUrl.ifBlank {
+                                authorPhotoUrl = if (person?.syncEnabled == true || person?.frozen == true) tx.updatedByPhotoUrl.ifBlank {
                                     if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
                                         AuthManager.currentAccount()?.photoUrl.orEmpty()
                                     } else {
@@ -1089,7 +1112,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     }
                 }
             // Space at the bottom so the last transactions aren't blocked by the Send/Receive buttons.
-            item(key = "bottom-spacer") { Spacer(Modifier.height(if (person?.canAddEntries == true) 96.dp + 33.dp else 24.dp)) }
+            item(key = "bottom-spacer") { Spacer(Modifier.height(if (person?.canAddEntries == true || person?.frozen == true) 96.dp + 33.dp else 24.dp)) }
         }
         }
         // Send/Receive footer overlay (lifted above the keyboard when it opens).
@@ -1155,10 +1178,41 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                 ) {
                     MochiIonicon("arrow-up", size = 28.dp, tint = sendColor)
                 }
+                } else if (person?.frozen == true) {
+                // Temp person: floating Make Editable button in place of
+                // Send/Receive (the whole rule lives in TempPersonMakeEditable.kt).
+                person?.let { frozenPerson ->
+                    MakeEditableButton(
+                        person = frozenPerson,
+                        backdrop = scaffoldBackdrop,
+                        onMadeEditable = { copy ->
+                            // Swap the open page to the new editable copy (the
+                            // portal blur-transitions the whole page), and only
+                            // toast once that transition has settled.
+                            onPersonUpdated(copy)
+                            syncScope.launch {
+                                delay(1000)
+                                undoToastState.show(
+                                    title = "${copy.name} - Editable copy created",
+                                    icon = { tint ->
+                                        Image(
+                                            imageVector = IonIcons.CreateOutline,
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(tint),
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    },
+                                    durationMillis = 3500,
+                                )
+                            }
+                        },
+                    )
+                }
                 }
                 Spacer(Modifier.weight(1f))
             }
             }
+    }
     }
 
     // Save confirmations for the share drawer downloads (window overlay, above the drawer).
@@ -1840,7 +1894,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     showReset = false,
                     alwaysShowSelectedCategory = true,
                     savedAtMillis = editingTransaction?.timereal,
-                    authorName = if (person?.syncEnabled == true) editingTransaction?.let { tx ->
+                    authorName = if (person?.syncEnabled == true || person?.frozen == true) editingTransaction?.let { tx ->
                         // Last editor first; then original author; then owner fallback.
                         tx.updatedByName.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
@@ -1856,7 +1910,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                             }
                         }
                     } ?: "" else "",
-                    authorPhotoUrl = if (person?.syncEnabled == true) editingTransaction?.let { tx ->
+                    authorPhotoUrl = if (person?.syncEnabled == true || person?.frozen == true) editingTransaction?.let { tx ->
                         tx.updatedByPhotoUrl.ifBlank {
                             if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
                                 AuthManager.currentAccount()?.photoUrl.orEmpty()

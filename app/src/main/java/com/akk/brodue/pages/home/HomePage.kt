@@ -46,6 +46,7 @@ import com.akk.brodue.common.pushOnce
 import com.akk.brodue.common.showArchiveUndoToast
 import com.akk.brodue.common.showRestoredToast
 import com.akk.brodue.common.ShareDownloadDrawer
+import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.PersonStore
 import coil.compose.AsyncImage
 import androidx.compose.ui.draw.alpha
@@ -316,12 +317,18 @@ fun HomePage(
         title = "Home",
         modifier = modifier,
         listState = homeListState,
-        onRefresh = {
-            when (val result = SyncManager.manualRefreshHome(context)) {
-                SyncManager.ManualRefreshResult.Done -> onPeopleReload()
-                is SyncManager.ManualRefreshResult.RateLimited -> Unit
-                SyncManager.ManualRefreshResult.Failed -> Unit
+        // Swipe-to-refresh only while signed in with at least one synced
+        // person; otherwise no pull gesture / loading indicator at all.
+        onRefresh = if (AuthManager.currentAccount() != null && people.any { it.syncEnabled }) {
+            {
+                when (val result = SyncManager.manualRefreshHome(context)) {
+                    SyncManager.ManualRefreshResult.Done -> onPeopleReload()
+                    is SyncManager.ManualRefreshResult.RateLimited -> Unit
+                    SyncManager.ManualRefreshResult.Failed -> Unit
+                }
             }
+        } else {
+            null
         },
         actions = {
             MochiBarIconButton(
