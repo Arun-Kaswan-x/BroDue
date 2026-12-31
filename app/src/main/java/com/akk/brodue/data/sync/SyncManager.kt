@@ -344,6 +344,11 @@ object SyncManager {
                     categoryIcon = e.optString("categoryIcon"),
                     id = e.optString("id"),
                     createdBy = e.optString("createdBy"),
+                    createdByName = e.optNullableString("createdByName") ?: "",
+                    createdByPhotoUrl = e.optNullableString("createdByPhotoUrl") ?: "",
+                    updatedBy = e.optString("updatedBy"),
+                    updatedByName = e.optNullableString("updatedByName") ?: "",
+                    updatedByPhotoUrl = e.optNullableString("updatedByPhotoUrl") ?: "",
                 )
             }.also { allEntries.addAll(it) }
             finalCursor = json.optLong("cursor", since)
@@ -453,6 +458,11 @@ object SyncManager {
                             categoryIcon = e.optString("categoryIcon"),
                             id = entryId,
                             createdBy = e.optString("createdBy"),
+                            createdByName = e.optNullableString("createdByName") ?: "",
+                            createdByPhotoUrl = e.optNullableString("createdByPhotoUrl") ?: "",
+                            updatedBy = e.optString("updatedBy"),
+                            updatedByName = e.optNullableString("updatedByName") ?: "",
+                            updatedByPhotoUrl = e.optNullableString("updatedByPhotoUrl") ?: "",
                         ),
                     )
                 } else {

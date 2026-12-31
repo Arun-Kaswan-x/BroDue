@@ -22,4 +22,12 @@ data class Transaction(
     val id: String = "",
     // Server-set author uid ("" for legacy/local entries): drives edit-own scope.
     val createdBy: String = "",
+    // Author's account display name/photo (from the server author join, or
+    // the signed-in account for locally created entries); "" = unknown.
+    val createdByName: String = "",
+    val createdByPhotoUrl: String = "",
+    // Last editor (uid + display identity); equals the author until someone edits.
+    val updatedBy: String = "",
+    val updatedByName: String = "",
+    val updatedByPhotoUrl: String = "",
 )

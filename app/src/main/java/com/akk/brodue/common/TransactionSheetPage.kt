@@ -8,7 +8,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
@@ -47,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.akk.brodue.model.Category
 import java.text.DateFormat
 import java.util.Date
@@ -134,6 +140,8 @@ fun TransactionSheetPage(
     onEdit: (() -> Unit)? = null,
     onExitEdit: (TransactionSheetOriginal) -> Unit = {},
     savedAtMillis: Long? = null,
+    authorName: String = "",
+    authorPhotoUrl: String = "",
     headerTitle: String? = null,
     entryPersonName: String? = null,
     showTypeSegment: Boolean = false,
@@ -469,6 +477,45 @@ fun TransactionSheetPage(
                 maxLength = 100,
                 modifier = noteModifier,
             )
+        }
+        // Entry author (profile picture + name) above the saved timestamp.
+        if (authorName.isNotBlank()) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Avatar blur-morphs when the displayed identity changes
+                    // (e.g. author -> last editor after a save).
+                    MochiBlurCrossfade(authorPhotoUrl.ifBlank { authorName }) {
+                        if (authorPhotoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = authorPhotoUrl,
+                                contentDescription = authorName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(20.dp).clip(CircleShape),
+                            )
+                        } else {
+                            Box(
+                                Modifier
+                                    .size(20.dp)
+                                    .background(MochiDefaults.fill(), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = authorName.trim().firstOrNull()?.uppercase() ?: "?",
+                                    style = MochiTheme.textStyles.footnote.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    color = MochiTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    // Same Mochi blur text treatment as the timestamp below.
+                    MochiBlurText(
+                        text = authorName,
+                        style = MochiTheme.textStyles.footnote,
+                        color = MochiTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         // Real saved date and time (entry's timereal), plain small text at the very bottom,
         // in the device default date and time format.

@@ -131,6 +131,8 @@ import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.Uuid7
+import coil.compose.AsyncImage
+import androidx.compose.ui.draw.clip
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
@@ -505,6 +507,11 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             categoryIcon = selectedCategory?.icon.orEmpty(),
             id = Uuid7.newId(),
             createdBy = AuthManager.currentAccount()?.uid.orEmpty(),
+            createdByName = AuthManager.currentAccount()?.name.orEmpty(),
+            createdByPhotoUrl = AuthManager.currentAccount()?.photoUrl.orEmpty(),
+            updatedBy = AuthManager.currentAccount()?.uid.orEmpty(),
+            updatedByName = AuthManager.currentAccount()?.name.orEmpty(),
+            updatedByPhotoUrl = AuthManager.currentAccount()?.photoUrl.orEmpty(),
         )
         saveSyncedEntry(updated, applyLocal = {
             transactions = transactions + updated
@@ -589,6 +596,13 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             id = editingTransaction?.id?.takeIf { it.isNotBlank() } ?: Uuid7.newId(),
             createdBy = editingTransaction?.createdBy?.takeIf { it.isNotBlank() }
                 ?: AuthManager.currentAccount()?.uid.orEmpty(),
+            createdByName = editingTransaction?.createdByName?.takeIf { it.isNotBlank() }
+                ?: AuthManager.currentAccount()?.name.orEmpty(),
+            createdByPhotoUrl = editingTransaction?.createdByPhotoUrl?.takeIf { it.isNotBlank() }
+                ?: AuthManager.currentAccount()?.photoUrl.orEmpty(),
+            updatedBy = AuthManager.currentAccount()?.uid.orEmpty(),
+            updatedByName = AuthManager.currentAccount()?.name.orEmpty(),
+            updatedByPhotoUrl = AuthManager.currentAccount()?.photoUrl.orEmpty(),
         )
         val previousAmount = editingTransaction?.amount ?: 0L
         saveSyncedEntry(updated, applyLocal = {
@@ -991,6 +1005,32 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                 onLongPressEdit = { openEntry(tx, editing = true) },
                                 onLongPressDelete = { deleteConfirmTx = tx },
                                 showLongPressMenu = person?.canEditEntry(tx, currentUid) == true,
+                                authorName = tx.updatedByName.ifBlank {
+                                    if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
+                                        AuthManager.currentAccount()?.name.orEmpty()
+                                    } else {
+                                        tx.createdByName.ifBlank {
+                                            if (tx.createdBy.isNotBlank() && tx.createdBy == currentUid) {
+                                                AuthManager.currentAccount()?.name.orEmpty()
+                                            } else {
+                                                person?.ownerName.orEmpty()
+                                            }
+                                        }
+                                    }
+                                },
+                                authorPhotoUrl = tx.updatedByPhotoUrl.ifBlank {
+                                    if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
+                                        AuthManager.currentAccount()?.photoUrl.orEmpty()
+                                    } else {
+                                        tx.createdByPhotoUrl.ifBlank {
+                                            if (tx.createdBy.isNotBlank() && tx.createdBy == currentUid) {
+                                                AuthManager.currentAccount()?.photoUrl.orEmpty()
+                                            } else {
+                                                person?.ownerPhotoUrl.orEmpty()
+                                            }
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
@@ -1748,6 +1788,37 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                     showReset = false,
                     alwaysShowSelectedCategory = true,
                     savedAtMillis = editingTransaction?.timereal,
+                    authorName = editingTransaction?.let { tx ->
+                        // Last editor first; then original author; then owner fallback.
+                        tx.updatedByName.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
+                                AuthManager.currentAccount()?.name.orEmpty()
+                            } else {
+                                tx.createdByName.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == currentUid) {
+                                        AuthManager.currentAccount()?.name.orEmpty()
+                                    } else {
+                                        person?.ownerName.orEmpty()
+                                    }
+                                }
+                            }
+                        }
+                    } ?: "",
+                    authorPhotoUrl = editingTransaction?.let { tx ->
+                        tx.updatedByPhotoUrl.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == currentUid) {
+                                AuthManager.currentAccount()?.photoUrl.orEmpty()
+                            } else {
+                                tx.createdByPhotoUrl.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == currentUid) {
+                                        AuthManager.currentAccount()?.photoUrl.orEmpty()
+                                    } else {
+                                        person?.ownerPhotoUrl.orEmpty()
+                                    }
+                                }
+                            }
+                        }
+                    } ?: "",
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
                     saving = entrySaving,
@@ -2188,6 +2259,8 @@ internal fun TransactionEntryRow(
     onLongPressDelete: () -> Unit = {},
     showLongPressMenu: Boolean = true,
     rowBackground: Color? = null,
+    authorName: String = "",
+    authorPhotoUrl: String = "",
 ) {
     // Filled date only (no time), in the device default date format.
     val filledDateText = remember(displayTimefilled) {
@@ -2263,13 +2336,39 @@ internal fun TransactionEntryRow(
                             color = MochiTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                         )
                     }
-                    // Blur-transforms when the displayed date changes at landing.
-                    MochiBlurCrossfade(filledDateText, contentAlignment = Alignment.CenterStart) { text ->
-                        Text(
-                            text = text,
-                            style = MochiTheme.textStyles.footnote,
-                            color = MochiTheme.colorScheme.onSurfaceVariant,
-                        )
+                    // Avatar only, immediately before the date.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (authorPhotoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = authorPhotoUrl,
+                                contentDescription = authorName,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.size(16.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        } else if (authorName.isNotBlank()) {
+                            Box(
+                                Modifier
+                                    .size(16.dp)
+                                    .background(MochiDefaults.fill(), androidx.compose.foundation.shape.CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = authorName.trim().firstOrNull()?.uppercase() ?: "?",
+                                    style = MochiTheme.textStyles.footnote.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                                    color = MochiTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        // Blur-transforms when the displayed date changes at landing.
+                        MochiBlurCrossfade(filledDateText, contentAlignment = Alignment.CenterStart) { text ->
+                            Text(
+                                text = text,
+                                style = MochiTheme.textStyles.footnote,
+                                color = MochiTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             },

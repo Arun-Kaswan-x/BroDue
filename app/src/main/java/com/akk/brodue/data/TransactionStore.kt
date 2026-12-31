@@ -29,6 +29,11 @@ object TransactionStore {
                     categoryIcon = obj.optString("categoryIcon"),
                     id = obj.optString("id", ""),
                     createdBy = obj.optString("createdBy", ""),
+                    createdByName = obj.optString("createdByName", ""),
+                    createdByPhotoUrl = obj.optString("createdByPhotoUrl", ""),
+                    updatedBy = obj.optString("updatedBy", ""),
+                    updatedByName = obj.optString("updatedByName", ""),
+                    updatedByPhotoUrl = obj.optString("updatedByPhotoUrl", ""),
                 )
             }
         } catch (_: Exception) {
@@ -56,6 +61,11 @@ object TransactionStore {
             array.put(JSONObject().apply {
                 put("id", tx.id)
                 put("createdBy", tx.createdBy)
+                put("createdByName", tx.createdByName)
+                put("createdByPhotoUrl", tx.createdByPhotoUrl)
+                put("updatedBy", tx.updatedBy)
+                put("updatedByName", tx.updatedByName)
+                put("updatedByPhotoUrl", tx.updatedByPhotoUrl)
                 put("type", tx.type)
                 put("amount", tx.amount)
                 put("note", tx.note)

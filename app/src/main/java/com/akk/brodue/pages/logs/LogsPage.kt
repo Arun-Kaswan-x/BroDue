@@ -321,6 +321,11 @@ fun LogsPage(
             categoryIcon = entryCategory?.icon.orEmpty(),
             id = old.id,
             createdBy = old.createdBy,
+            createdByName = old.createdByName,
+            createdByPhotoUrl = old.createdByPhotoUrl,
+            updatedBy = AuthManager.currentAccount()?.uid.orEmpty(),
+            updatedByName = AuthManager.currentAccount()?.name.orEmpty(),
+            updatedByPhotoUrl = AuthManager.currentAccount()?.photoUrl.orEmpty(),
         )
         val key = person.key
         val stored = TransactionStore.load(context, key)
@@ -626,6 +631,7 @@ fun LogsPage(
                         onClick = { openEntry(person, tx) },
                         onLongPressEdit = { openEntry(person, tx, editing = true) },
                         onLongPressDelete = { deleteConfirmEntry = person to tx },
+
                     )
                 }
             }
@@ -966,6 +972,37 @@ fun LogsPage(
                     showReset = false,
                     alwaysShowSelectedCategory = true,
                     savedAtMillis = editingTx?.timereal,
+                    authorName = editingTx?.let { tx ->
+                        // Last editor first; then original author; then owner fallback.
+                        tx.updatedByName.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
+                                AuthManager.currentAccount()?.name.orEmpty()
+                            } else {
+                                tx.createdByName.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == AuthManager.currentAccount()?.uid) {
+                                        AuthManager.currentAccount()?.name.orEmpty()
+                                    } else {
+                                        editingPerson?.ownerName.orEmpty()
+                                    }
+                                }
+                            }
+                        }
+                    } ?: "",
+                    authorPhotoUrl = editingTx?.let { tx ->
+                        tx.updatedByPhotoUrl.ifBlank {
+                            if (tx.updatedBy.isNotBlank() && tx.updatedBy == AuthManager.currentAccount()?.uid) {
+                                AuthManager.currentAccount()?.photoUrl.orEmpty()
+                            } else {
+                                tx.createdByPhotoUrl.ifBlank {
+                                    if (tx.createdBy.isNotBlank() && tx.createdBy == AuthManager.currentAccount()?.uid) {
+                                        AuthManager.currentAccount()?.photoUrl.orEmpty()
+                                    } else {
+                                        editingPerson?.ownerPhotoUrl.orEmpty()
+                                    }
+                                }
+                            }
+                        }
+                    } ?: "",
                     headerTitle = editingPerson?.effectiveDisplayName,
                     entryPersonName = editingPerson?.effectiveDisplayName,
                     showTypeSegment = true,

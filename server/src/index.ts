@@ -229,6 +229,10 @@ const serializeEntry = (r: Row) => ({
   categoryIcon: r.category_icon,
   createdBy: r.created_by,
   updatedBy: r.updated_by,
+  createdByName: r.author_name ?? null,
+  createdByPhotoUrl: r.author_photo_url ?? null,
+  updatedByName: r.editor_name ?? null,
+  updatedByPhotoUrl: r.editor_photo_url ?? null,
   version: Number(r.version),
   deletedAt: r.deleted_at ?? null,
 });
@@ -1070,7 +1074,11 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
       if (!person) return json({ error: "not_found" }, 404);
       const entryRows = await allRows(
         db,
-        `SELECT * FROM entries WHERE person_id = ? AND version > ? ORDER BY version ASC LIMIT 501`,
+        `SELECT e.*, u.name AS author_name, u.photo_url AS author_photo_url,
+                eu.name AS editor_name, eu.photo_url AS editor_photo_url
+         FROM entries e LEFT JOIN users u ON u.uid = e.created_by
+         LEFT JOIN users eu ON eu.uid = e.updated_by
+         WHERE e.person_id = ? AND e.version > ? ORDER BY e.version ASC LIMIT 501`,
         personId, since,
       );
       const hasMore = entryRows.length > 500;
