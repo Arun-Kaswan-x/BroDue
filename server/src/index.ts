@@ -466,7 +466,9 @@ async function handleSnapshot(db: D1Database, user: AuthUser, personId: string, 
   const now = nowMs();
 
   const existing = await firstRow(db, `SELECT * FROM persons WHERE id = ?`, personId);
-  if (existing && existing.deleted_at !== null) return json({ error: "person_deleted" }, 410);
+  // A tombstoned person (sync was turned off) can be resurrected by its owner
+  // re-enabling sync: members/entries rows are retained, counts are restored.
+  const resurrecting = !!existing && existing.deleted_at !== null;
 
   const stmts: any[] = [];
 
@@ -504,10 +506,23 @@ async function handleSnapshot(db: D1Database, user: AuthUser, personId: string, 
     if (membership.role !== "owner") return json({ error: "owner_only_snapshot" }, 403);
     const gate = await quotaGate(db, user.uid);
     if (gate) return gate;
+    if (resurrecting) {
+      const q = await getQuota(db, user.uid);
+      if (q.count >= q.limit) return json({ error: "quota_full", syncedPersonCount: q.count, effectiveLimit: q.limit }, 403);
+      // Restore every current member's synced-person count (unsync decremented all).
+      stmts.push(stmt(
+        db,
+        `UPDATE users SET synced_person_count = synced_person_count + 1, updated_at = ?
+         WHERE uid IN (SELECT uid FROM members WHERE person_id = ?)
+           AND EXISTS (SELECT 1 FROM members WHERE person_id = ? AND uid = ? AND role = 'owner')`,
+        now, personId, personId, user.uid,
+      ));
+    }
     stmts.push(stmt(
       db,
-      `UPDATE persons SET name = ?, mobile = ?, currency = ?, shared_as_me = 1, updated_at = ?
-       WHERE id = ? AND deleted_at IS NULL
+      `UPDATE persons SET name = ?, mobile = ?, currency = ?, shared_as_me = 1, deleted_at = NULL,
+         version = version + 1, updated_at = ?
+       WHERE id = ?
          AND EXISTS (SELECT 1 FROM members WHERE person_id = ? AND uid = ? AND role = 'owner')`,
       p.name, p.mobile, p.currency, now, personId, personId, user.uid,
     ));
@@ -1244,20 +1259,29 @@ async function handle(req: Request, env: Env, ctx?: ExecutionContext): Promise<R
     }
 
     // POST /persons/:id/unsync (owner; always allowed, even over quota)
+    // Disable Sync permanently deletes ALL of this person's server data
+    // (entries, revisions, memberships, person row) in one atomic batch.
+    // The owner's device keeps its local copy; re-enabling sync later is a
+    // fresh snapshot create. Legacy tombstoned rows (pre-hard-delete) are
+    // also purged here, without decrementing counts twice.
     if (method === "POST" && action === "unsync" && seg.length === 3) {
       const membership = await getMembership(db, personId, user.uid);
       if (!membership || membership.role !== "owner") return json({ error: "owner_only" }, 403);
       const now = nowMs();
-      const guard = `EXISTS (SELECT 1 FROM members WHERE person_id = ? AND uid = ? AND role = 'owner')
-                     AND EXISTS (SELECT 1 FROM persons WHERE id = ? AND deleted_at IS NULL)`;
+      const ownerGuard = `EXISTS (SELECT 1 FROM members WHERE person_id = ? AND uid = ? AND role = 'owner')`;
+      const liveGuard = `${ownerGuard} AND EXISTS (SELECT 1 FROM persons WHERE id = ? AND deleted_at IS NULL)`;
       await db.batch([
         stmt(db, `UPDATE users SET synced_person_count = synced_person_count - 1, updated_at = ?
-           WHERE synced_person_count > 0 AND uid IN (SELECT uid FROM members WHERE person_id = ?) AND ${guard}`,
+           WHERE synced_person_count > 0 AND uid IN (SELECT uid FROM members WHERE person_id = ?) AND ${liveGuard}`,
            now, personId, personId, user.uid, personId),
-        stmt(db, `UPDATE persons SET deleted_at = ?, invite_code_hash = NULL, invite_code_encrypted = NULL, invite_generated_by = NULL,
-             invite_generated_at = NULL, version = version + 1, updated_at = ?
-           WHERE id = ? AND deleted_at IS NULL AND ${guard}`,
-           now, now, personId, personId, user.uid, personId),
+        stmt(db, `DELETE FROM entries WHERE person_id = ? AND ${ownerGuard}`,
+           personId, personId, user.uid),
+        stmt(db, `DELETE FROM entry_revisions WHERE person_id = ? AND ${ownerGuard}`,
+           personId, personId, user.uid),
+        stmt(db, `DELETE FROM members WHERE person_id = ? AND ${ownerGuard}`,
+           personId, personId, user.uid),
+        stmt(db, `DELETE FROM persons WHERE id = ? AND owner_uid = ?`,
+           personId, user.uid),
       ]);
       const q = await getQuota(db, user.uid);
       return json({ unsynced: personId, quota: { syncedPersonCount: q.count, effectiveLimit: q.limit, overLimit: q.over } });

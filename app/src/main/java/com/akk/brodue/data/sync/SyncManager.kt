@@ -20,7 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-enum class SyncStatus { SYNCED, NOT_SIGNED_IN, QUOTA_FULL, FAILED }
+enum class SyncStatus { SYNCED, NOT_SIGNED_IN, QUOTA_FULL, FORBIDDEN, FAILED }
 
 data class SyncResult(val status: SyncStatus, val version: Long = 0L)
 
@@ -85,6 +85,8 @@ object SyncManager {
                     code in 200..299 -> SyncResult(SyncStatus.SYNCED, serverVersion)
                     serverError == "quota_full" || serverError == "quota_exceeded" ->
                         SyncResult(SyncStatus.QUOTA_FULL)
+                    serverError == "forbidden" || serverError == "owner_only_snapshot" ->
+                        SyncResult(SyncStatus.FORBIDDEN)
                     person.id.isBlank() -> SyncResult(SyncStatus.FAILED)
                     else -> SyncResult(SyncStatus.FAILED)
                 }
@@ -402,7 +404,13 @@ object SyncManager {
         if (code == -1) return SyncResult(SyncStatus.NOT_SIGNED_IN)
         if (code !in 200..299 || json == null) {
             val error = json?.optString("error").orEmpty()
-            return SyncResult(if (error == "quota_full" || error == "quota_exceeded") SyncStatus.QUOTA_FULL else SyncStatus.FAILED)
+            return SyncResult(
+                when (error) {
+                    "quota_full", "quota_exceeded" -> SyncStatus.QUOTA_FULL
+                    "forbidden", "owner_only", "owner_only_snapshot" -> SyncStatus.FORBIDDEN
+                    else -> SyncStatus.FAILED
+                },
+            )
         }
         val applied = json.optInt("applied")
         val version = json.optLong("version")
@@ -690,7 +698,13 @@ object SyncManager {
         if (code == -1) return SyncResult(SyncStatus.NOT_SIGNED_IN)
         if (code !in 200..299 || json == null) {
             val error = json?.optString("error").orEmpty()
-            return SyncResult(if (error == "quota_full" || error == "quota_exceeded") SyncStatus.QUOTA_FULL else SyncStatus.FAILED)
+            return SyncResult(
+                when (error) {
+                    "quota_full", "quota_exceeded" -> SyncStatus.QUOTA_FULL
+                    "forbidden", "owner_only", "owner_only_snapshot" -> SyncStatus.FORBIDDEN
+                    else -> SyncStatus.FAILED
+                },
+            )
         }
         val version = json.optJSONObject("person")?.optLong("version", 0L) ?: 0L
         return SyncResult(SyncStatus.SYNCED, version)

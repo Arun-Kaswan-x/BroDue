@@ -1318,6 +1318,7 @@ internal fun PersonInfoContent(
     fun personSyncFailureTitle(result: SyncResult): String = when (result.status) {
         SyncStatus.NOT_SIGNED_IN -> "Couldn't save - sign in to sync"
         SyncStatus.QUOTA_FULL -> "Couldn't save - sync limit reached"
+        SyncStatus.FORBIDDEN -> "Only the owner can do this"
         else -> "Couldn't save - check your internet and try again"
     }
 

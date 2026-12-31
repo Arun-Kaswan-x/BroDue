@@ -360,6 +360,7 @@ fun LogsPage(
                     val title = when (result.status) {
                         SyncStatus.NOT_SIGNED_IN -> "Couldn't save - sign in to sync"
                         SyncStatus.QUOTA_FULL -> "Couldn't save - sync limit reached"
+                        SyncStatus.FORBIDDEN -> "Couldn't save - you are no longer in this group"
                         else -> "Couldn't save - check your internet and try again"
                     }
                     archiveShareToast.show(title = title, durationMillis = 5000)

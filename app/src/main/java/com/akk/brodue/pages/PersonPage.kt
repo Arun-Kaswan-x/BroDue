@@ -475,6 +475,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                 val title = when (result.status) {
                     SyncStatus.NOT_SIGNED_IN -> "Couldn't save - sign in to sync"
                     SyncStatus.QUOTA_FULL -> "Couldn't save - sync limit reached"
+                    SyncStatus.FORBIDDEN -> "Couldn't save - you are no longer in this group"
                     else -> "Couldn't save - check your internet and try again"
                 }
                 undoToastState.show(
@@ -1910,6 +1911,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                     SyncStatus.SYNCED -> "${toSync.name} - Synced"
                                     SyncStatus.NOT_SIGNED_IN -> "${toSync.name} - Sign in to sync"
                                     SyncStatus.QUOTA_FULL -> "${toSync.name} - Sync limit reached"
+                                    SyncStatus.FORBIDDEN -> "${toSync.name} - You are no longer in this group"
                                     SyncStatus.FAILED -> "${toSync.name} - Sync failed, try again"
                                 }
                                 undoToastState.show(
