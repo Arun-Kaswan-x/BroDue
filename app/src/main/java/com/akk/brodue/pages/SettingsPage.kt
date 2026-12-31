@@ -599,17 +599,19 @@ fun SettingsPage(
                       val url = account?.photoUrl
                       accountPhoto = if (url.isNullOrBlank()) null else loadCachedBitmap(context, url)
                   }
-                  if (account == null) {
+                  // Signed-out and signed-in rows blur into each other.
+                  MochiBlurCrossfade(account != null, modifier = Modifier.fillMaxWidth()) { signedIn ->
+                  if (!signedIn) {
                     if (isShown("Google account") || isShown("Continue with Google")) {
                       AutoWrapRow(
                           title = "Google account",
-                          subtitle = "Optional. One sign-in for BroDue cloud features when they arrive.",
+                          subtitle = "Sign in with Google to use the sync features",
                           leadingIcon = { settingsIonIconTile(IonIcons.PersonCircleOutline) },
-                          infoDescription = "Sign in once with Google. The app keeps working offline without an account, and local data stays on this device.",
                           control = { GoogleSignInButton() },
                       )
                     }
                   } else {
+                    account?.let { acc ->
                     if (isShown("Google account") || isShown("Sign out")) {
                       // Custom row (like the Theme row) so the name and email
                       // stay on one line and ellipsize instead of wrapping.
@@ -635,14 +637,14 @@ fun SettingsPage(
                           Spacer(Modifier.width(MochiListDefaults.LeadingGap))
                           Column(Modifier.weight(1f)) {
                               Text(
-                                  text = account.name?.takeIf { it.isNotBlank() } ?: "Google account",
+                                  text = acc.name?.takeIf { it.isNotBlank() } ?: "Google account",
                                   style = MochiTheme.textStyles.body,
                                   color = MochiTheme.colorScheme.onSurface,
                                   maxLines = 1,
                                   overflow = TextOverflow.Ellipsis,
                               )
                               Text(
-                                  text = account.email ?: "Signed in with Google",
+                                  text = acc.email ?: "Signed in with Google",
                                   style = MochiTheme.textStyles.footnote,
                                   color = MochiTheme.colorScheme.onSurfaceVariant,
                                   maxLines = 1,
@@ -661,6 +663,8 @@ fun SettingsPage(
                           }
                       }
                     }
+                    }
+                  }
                   }
                 }
               }

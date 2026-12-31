@@ -26,8 +26,8 @@ android {
         applicationId = "com.akk.brodue"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
         // Cloudflare Worker API (public endpoint URL, not a secret).
         buildConfigField("String", "WORKER_BASE_URL", "\"https://brodue-sync.akkxgit.workers.dev\"")
     }
