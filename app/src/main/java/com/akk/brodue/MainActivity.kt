@@ -135,6 +135,17 @@ fun BroDueApp(modifier: Modifier = Modifier, pendingPersonId: String? = null) {
 
     var selectedPerson by remember { mutableStateOf<Person?>(null) }
     var peopleVersion by remember { mutableIntStateOf(0) }
+    // Background/FCM pulls write the local stores directly; bump the
+    // refresh key so the open UI reloads from local data (no extra requests).
+    LaunchedEffect(Unit) {
+        com.akk.brodue.data.sync.SyncManager.updates.collect { peopleVersion++ }
+    }
+    LaunchedEffect(peopleVersion) {
+        val selectedId = selectedPerson?.id
+        if (selectedId != null) {
+            selectedPerson = com.akk.brodue.data.PersonStore.load(context).firstOrNull { it.id == selectedId } ?: selectedPerson
+        }
+    }
     // Root-level host for the archive undo toast (survives PersonPage popping back).
     val archiveUndoToast = rememberMochiToastState()
     // Auto-backup due check on launch (writes in the background when due).
@@ -249,6 +260,7 @@ fun BroDueApp(modifier: Modifier = Modifier, pendingPersonId: String? = null) {
                         )
                         BroDueRoutes.Person -> PersonPage(
                             person = selectedPerson,
+                            peopleRefreshKey = peopleVersion,
                             undoToastState = archiveUndoToast,
                             onPersonUpdated = { updated ->
                                 selectedPerson = updated

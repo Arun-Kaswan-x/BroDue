@@ -55,11 +55,14 @@ import androidx.compose.ui.draw.clip
 import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.model.effectiveDisplayName
 import com.akk.brodue.model.showsOwnerPhoto
+import com.akk.brodue.data.SeenStore
+import com.akk.brodue.data.isUnseenBy
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.key
 import ui.feice.mochi.anim.MochiSprings
 import ui.feice.mochi.basic.MochiAvatar
+import ui.feice.mochi.basic.MochiBadgedBox
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiToastHost
 import ui.feice.mochi.basic.rememberMochiToastState
@@ -1122,15 +1125,25 @@ private fun HomePersonRow(
     val context = LocalContext.current
     val palette = LocalIosPalette.current
                         // Net balance for this person, shown on the right in its accent color.
-                        // Loaded freshly on every recomposition; the displayed value only flips to it
-                        // once Home lands again (root route back to "home"), rolling the digits then.
-                        val actualBalance = TransactionStore.load(context, person.key).sumOf { tx ->
+                        // Loaded freshly on every recomposition; the displayed value flips to it
+                        // once Home lands again (root route back to "home") or when the balance
+                        // itself changes (e.g. pull-to-refresh), rolling the digits then.
+                        val personTxs = TransactionStore.load(context, person.key)
+                        val actualBalance = personTxs.sumOf { tx ->
                             if (tx.type == "Receive") tx.amount else -tx.amount
+                        }
+                        val unseenCount = if (person.syncEnabled) {
+                            val seenAt = SeenStore.load(context, person.key)
+                            val seenIds = SeenStore.loadIds(context, person.key)
+                            val uid = AuthManager.currentAccount()?.uid
+                            personTxs.count { it.isUnseenBy(uid, seenAt, seenIds) }
+                        } else {
+                            0
                         }
                         var displayedBalance by remember(person.key) {
                             mutableStateOf(actualBalance)
                         }
-                        LaunchedEffect(rootRoute, isHomeTabSelected, peopleRefreshKey) {
+                        LaunchedEffect(rootRoute, isHomeTabSelected, peopleRefreshKey, actualBalance) {
                             if (rootRoute == "home" && isHomeTabSelected) displayedBalance = actualBalance
                         }
                         val symbol = person.currency.ifBlank { "₹" }
@@ -1247,6 +1260,7 @@ private fun HomePersonRow(
                             displayedBalance = displayedBalance,
                             balanceColor = animatedBalanceColor,
                             initials = initials,
+                            unseenCount = unseenCount,
                             onClick = onClick,
                         )
                         }
@@ -1260,6 +1274,7 @@ private fun PersonRowContent(
     displayedBalance: Long,
     balanceColor: Color,
     initials: String,
+    unseenCount: Int = 0,
     onClick: () -> Unit,
 ) {
     val symbol = person.currency.ifBlank { "₹" }
@@ -1341,19 +1356,23 @@ private fun PersonRowContent(
         leadingStyle = MochiListLeadingStyle.Tile,
         leadingSize = 40.dp,
         leading = {
-            // Frozen temp copies: avatar faded like the name/icon/amount.
-            Box(modifier = if (person.frozen) Modifier.alpha(0.6f) else Modifier) {
-                MochiAvatar(
-                    initials = initials,
-                    size = 40.dp,
-                )
-                if (person.showsOwnerPhoto) {
-                    AsyncImage(
-                        model = person.ownerPhotoUrl,
-                        contentDescription = person.effectiveDisplayName,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape),
+            MochiBadgedBox(
+                badge = unseenCount.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() },
+            ) {
+                // Frozen temp copies: avatar faded like the name/icon/amount.
+                Box(modifier = if (person.frozen) Modifier.alpha(0.6f) else Modifier) {
+                    MochiAvatar(
+                        initials = initials,
+                        size = 40.dp,
                     )
+                    if (person.showsOwnerPhoto) {
+                        AsyncImage(
+                            model = person.ownerPhotoUrl,
+                            contentDescription = person.effectiveDisplayName,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                        )
+                    }
                 }
             }
         },

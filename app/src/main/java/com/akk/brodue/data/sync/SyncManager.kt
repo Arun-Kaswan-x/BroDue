@@ -13,6 +13,7 @@ import com.akk.brodue.data.Uuid7
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.key
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,6 +32,10 @@ data class SyncResult(val status: SyncStatus, val version: Long = 0L)
  * for ongoing changes builds on this same endpoint contract.
  */
 object SyncManager {
+
+    /** Emitted with a person id after a pull actually changes the local
+     * stores, so the open UI can reload from local data (no extra requests). */
+    val updates = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     suspend fun syncPerson(context: Context, person: Person, transactions: List<Transaction>): SyncResult =
         withContext(Dispatchers.IO) {
@@ -458,6 +463,7 @@ object SyncManager {
                     if (stored.syncEnabled || stored.syncVersion > 0) {
                         val frozenCopy = stored.copy(syncEnabled = false, frozen = true)
                         PersonStore.save(context, PersonStore.load(context).map { if (it.id == frozenCopy.id) frozenCopy else it })
+                        updates.tryEmit(person.id)
                     }
                     return@withContext PullResult.Gone
                 }
@@ -524,6 +530,7 @@ object SyncManager {
             // advanced (e.g. a permission change): persist just the person.
             if (updated != stored) {
                 PersonStore.save(context, PersonStore.load(context).map { if (it.id == updated.id) updated else it })
+                updates.tryEmit(updated.id)
             }
             return@withContext PullResult.Applied(PullOutcome(emptyList(), emptyList(), cursor))
         }
@@ -537,6 +544,7 @@ object SyncManager {
         }
         TransactionStore.save(context, stored.key, local)
         PersonStore.save(context, PersonStore.load(context).map { if (it.id == updated.id) updated else it })
+        updates.tryEmit(person.id)
         PullResult.Applied(PullOutcome(changed, deletedIds, cursor))
     }
 

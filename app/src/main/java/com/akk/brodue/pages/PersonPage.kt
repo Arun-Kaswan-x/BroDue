@@ -70,6 +70,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -129,7 +131,9 @@ import kotlinx.coroutines.withContext
 import com.akk.brodue.data.CategoryStore
 import com.akk.brodue.data.Transaction
 import com.akk.brodue.data.identityKey
+import com.akk.brodue.data.isUnseenBy
 import com.akk.brodue.data.PersonStore
+import com.akk.brodue.data.SeenStore
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.Uuid7
@@ -163,6 +167,7 @@ import ui.feice.mochi.anim.MochiSprings
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiAvatar
+import ui.feice.mochi.basic.MochiBadgedBox
 import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiBarGroup
@@ -278,7 +283,7 @@ internal fun sanitizeCategoryName(input: String): String =
     input.replace(categoryWhitespace, " ").trimStart().take(15)
 
 @Composable
-fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: (Person) -> Unit = {}, undoToastState: ui.feice.mochi.basic.MochiToastState = rememberMochiToastState()) {
+fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: (Person) -> Unit = {}, peopleRefreshKey: Int = 0, undoToastState: ui.feice.mochi.basic.MochiToastState = rememberMochiToastState()) {
     val sheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
     val entrySheet = rememberMochiSheetState(detents = listOf(ui.feice.mochi.basic.MochiSheetDetent.Large))
     // Medium only: half-height drawer that hugs its content instead of going full height.
@@ -350,6 +355,10 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     val visibleCategories = allCategories.filterNot { it.name in hiddenCategories }
     val personKey = person?.key ?: ""
     val currentUid = AuthManager.currentAccount()?.uid
+    // Seen marker at open: entries by others saved after this show the new
+    // dot badge for this visit; the stored marker advances after the pull.
+    val seenAtOpen = remember(personKey) { SeenStore.load(context, personKey) }
+    val seenIdsAtOpen = remember(personKey) { SeenStore.loadIds(context, personKey) }
     var transactions by remember(personKey, context) { mutableStateOf(TransactionStore.load(context, personKey)) }
     val netBalance = transactions.sumOf { tx ->
         if (tx.type == "Receive") tx.amount else -tx.amount
@@ -378,6 +387,11 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                 val outcome = result.outcome
                 if (outcome.changedEntries.isNotEmpty() || outcome.deletedIds.isNotEmpty() || outcome.version != current.syncVersion) {
                     transactions = TransactionStore.load(context, personKey)
+                    SeenStore.saveLastBalance(
+                        context,
+                        personKey,
+                        transactions.sumOf { tx -> if (tx.type == "Receive") tx.amount else -tx.amount },
+                    )
                     PersonStore.load(context).firstOrNull { it.id == current.id }?.let { onPersonUpdated(it) }
                 }
             }
@@ -389,11 +403,29 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
         }
     }
 
+    // A background pull may have updated the store while this page stays
+    // open: reload the local list (no network request).
+    LaunchedEffect(peopleRefreshKey) {
+        if (peopleRefreshKey > 0 && person?.syncEnabled == true) {
+            transactions = TransactionStore.load(context, personKey)
+        }
+    }
+
     // Rolling digits play only once the page has fully landed (no drawer open).
     // While a drawer is open the displayed values stay at the last landed ones;
     // when both drawers have closed they switch over and the counters roll.
-    var showLanded by remember { mutableStateOf(true) }
-    var landedNet by remember(personKey) { mutableStateOf(netBalance) }
+    // Start unlanded at the last displayed balance, so a balance changed by
+    // someone else rolls old -> new at the landing flip below instead of
+    // appearing directly, even when the pull already landed in the store.
+    // With no stored balance yet, seed it from the unseen entries' delta.
+    var showLanded by remember { mutableStateOf(false) }
+    var landedNet by remember(personKey) {
+        mutableStateOf(
+            SeenStore.loadLastBalance(context, personKey)
+                ?: (netBalance - transactions.filter { it.isUnseenBy(currentUid, seenAtOpen, seenIdsAtOpen) }
+                    .sumOf { tx -> if (tx.type == "Receive") tx.amount else -tx.amount }),
+        )
+    }
     var landedAmounts by remember(personKey) { mutableStateOf(transactions.associate { it.identityKey() to it.amount }) }
     var landedTypes by remember(personKey) { mutableStateOf(transactions.associate { it.identityKey() to it.type }) }
     var landedDates by remember(personKey) { mutableStateOf(transactions.associate { it.identityKey() to it.timefilled }) }
@@ -406,7 +438,9 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             showLanded = false
         } else {
             delay(300)
-            landedNet = netBalance
+            val freshNet = transactions.sumOf { tx -> if (tx.type == "Receive") tx.amount else -tx.amount }
+            landedNet = freshNet
+            SeenStore.saveLastBalance(context, personKey, freshNet)
             landedAmounts = transactions.associate { it.identityKey() to it.amount }
             landedTypes = transactions.associate { it.identityKey() to it.type }
             landedDates = transactions.associate { it.identityKey() to it.timefilled }
@@ -690,6 +724,22 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
         // the footer glass buttons reuse the same recording (no second capture).
         var scaffoldBackdrop by remember { mutableStateOf<ui.feice.mochi.effect.glass.MochiBackdrop?>(null) }
         val personListState = rememberSaveable(person?.key, saver = LazyListState.Saver) { LazyListState() }
+        // Entries count as seen only once they actually scroll into view:
+        // persist newly visible row identity keys as they appear. Dots this
+        // visit still use the open-time snapshot, so they stay until the
+        // page is reopened; entries below the viewport remain unseen.
+        LaunchedEffect(personListState) {
+            val seenThisVisit = mutableSetOf<String>()
+            snapshotFlow {
+                personListState.layoutInfo.visibleItemsInfo.mapNotNull { (it.key as? String)?.substringAfterLast(':') }
+            }.distinctUntilChanged().collect { visibleKeys ->
+                val currentIds = transactions.map { it.identityKey() }.toSet()
+                val fresh = visibleKeys.filter { it in currentIds && seenThisVisit.add(it) }
+                if (fresh.isNotEmpty()) {
+                    SeenStore.addSeenIds(context, person?.key ?: "", fresh.toSet())
+                }
+            }
+        }
     Box(modifier = Modifier.fillMaxSize().background(MochiDefaults.groupedBackground())) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -1121,6 +1171,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                                         }
                                     }
                                 } else "",
+                                showNewDot = person?.syncEnabled == true && tx.isUnseenBy(currentUid, seenAtOpen, seenIdsAtOpen),
                             )
                         }
                     }
@@ -2402,6 +2453,7 @@ internal fun TransactionEntryRow(
     rowBackground: Color? = null,
     authorName: String = "",
     authorPhotoUrl: String = "",
+    showNewDot: Boolean = false,
 ) {
     // Filled date only (no time), in the device default date format.
     val filledDateText = remember(displayTimefilled) {
@@ -2524,22 +2576,24 @@ internal fun TransactionEntryRow(
             leadingSize = 34.dp,
             leadingStyle = MochiListLeadingStyle.Tile,
             leading = {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(
-                            animatedAccent.copy(alpha = 0.18f),
-                            MochiRoundedRectangle(MochiListDefaults.LeadingCorner),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Blur-transforms (with its accent tint) when the displayed type flips.
-                    MochiBlurCrossfade(displayType, contentAlignment = Alignment.Center) { type ->
-                        MochiIonicon(
-                            if (type == "Send") "arrow-up" else "arrow-down",
-                            tint = animatedAccent,
-                            size = 18.dp,
-                        )
+                MochiBadgedBox(badge = if (showNewDot) "" else null) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(
+                                animatedAccent.copy(alpha = 0.18f),
+                                MochiRoundedRectangle(MochiListDefaults.LeadingCorner),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // Blur-transforms (with its accent tint) when the displayed type flips.
+                        MochiBlurCrossfade(displayType, contentAlignment = Alignment.Center) { type ->
+                            MochiIonicon(
+                                if (type == "Send") "arrow-up" else "arrow-down",
+                                tint = animatedAccent,
+                                size = 18.dp,
+                            )
+                        }
                     }
                 }
             },
