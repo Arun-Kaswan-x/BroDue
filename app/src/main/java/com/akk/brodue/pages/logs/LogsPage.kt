@@ -75,6 +75,7 @@ import com.akk.brodue.data.CurrencyStore
 import com.akk.brodue.icons.ionicons.IonIcons
 import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.Transaction
+import com.akk.brodue.data.identityKey
 import com.akk.brodue.auth.AuthManager
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.data.sync.SyncManager
@@ -216,7 +217,7 @@ fun LogsPage(
     var landedNetByCurrency by remember { mutableStateOf(actualNetByCurrency) }
     var landedAmounts by remember {
         mutableStateOf(
-            allEntries.associate { (p, tx) -> "${p.key}|${tx.timereal}" to tx.amount },
+            allEntries.associate { (p, tx) -> "${p.key}|${tx.identityKey()}" to tx.amount },
         )
     }
     var pendingRoll by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
@@ -252,7 +253,7 @@ fun LogsPage(
         if (rootRoute == "home" && isLogsTabSelected && !entrySheet.isVisible) {
             delay(300)
             landedNetByCurrency = actualNetByCurrency
-            landedAmounts = allEntries.associate { (p, tx) -> "${p.key}|${tx.timereal}" to tx.amount }
+            landedAmounts = allEntries.associate { (p, tx) -> "${p.key}|${tx.identityKey()}" to tx.amount }
             showLanded = true
         } else {
             showLanded = false
@@ -330,12 +331,12 @@ fun LogsPage(
         )
         val key = person.key
         val stored = TransactionStore.load(context, key)
-        val newList = stored.map { if (it.timereal == old.timereal) updated else it }
+        val newList = stored.map { if (it.identityKey() == old.identityKey()) updated else it }
         fun applyLocal() {
             TransactionStore.save(context, key, newList)
             refreshKey++
             // Roll this entry's amount from its previous value once the drawer has closed.
-            pendingRoll = pendingRoll + ("${person.key}|${updated.timereal}" to old.amount)
+            pendingRoll = pendingRoll + ("${person.key}|${updated.identityKey()}" to old.amount)
             // Stay in the drawer after saving: show the just-saved entry read-only again.
             editingTx = updated
             entrySheetType = updated.type
@@ -444,7 +445,7 @@ fun LogsPage(
     fun deleteEntryWithUndo(person: Person, tx: Transaction) {
         val key = person.key
         val stored = TransactionStore.load(context, key)
-        TransactionStore.save(context, key, stored.filterNot { it.timereal == tx.timereal })
+        TransactionStore.save(context, key, stored.filterNot { it.identityKey() == tx.identityKey() })
         refreshKey++
         val symbol = person.currency.ifBlank { "₹" }
         showEntryDeletedUndoToast(
@@ -613,8 +614,8 @@ fun LogsPage(
             }
         } else {
             mochiListSection(key = "all-logs") {
-                rows(shownEntries, key = { (person, tx) -> "${person.key}|${tx.timereal}" }) { (person, tx) ->
-                    val entryKey = "${person.key}|${tx.timereal}"
+                rows(shownEntries, key = { (person, tx) -> "${person.key}|${tx.identityKey()}" }) { (person, tx) ->
+                    val entryKey = "${person.key}|${tx.identityKey()}"
                     val fromAmount = pendingRoll[entryKey]
                     val displayAmount = if (showLanded) {
                         tx.amount
@@ -1295,7 +1296,7 @@ fun LogsPage(
                                 key = "archived-transactions-$chronologicalIndex",
                                 colors = entryColors,
                             ) {
-                                rows(group, key = { it.timereal }) { tx ->
+                                rows(group, key = { it.identityKey() }) { tx ->
                                     TransactionEntryRow(
                                         tx = tx,
                                         accent = if (tx.type == "Send") sendColor else receiveColor,

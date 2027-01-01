@@ -128,6 +128,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.akk.brodue.data.CategoryStore
 import com.akk.brodue.data.Transaction
+import com.akk.brodue.data.identityKey
 import com.akk.brodue.data.PersonStore
 import com.akk.brodue.data.TransactionStore
 import com.akk.brodue.auth.AuthManager
@@ -393,22 +394,22 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     // when both drawers have closed they switch over and the counters roll.
     var showLanded by remember { mutableStateOf(true) }
     var landedNet by remember(personKey) { mutableStateOf(netBalance) }
-    var landedAmounts by remember(personKey) { mutableStateOf(transactions.associate { it.timereal to it.amount }) }
-    var landedTypes by remember(personKey) { mutableStateOf(transactions.associate { it.timereal to it.type }) }
-    var landedDates by remember(personKey) { mutableStateOf(transactions.associate { it.timereal to it.timefilled }) }
-    var pendingRoll by remember(personKey) { mutableStateOf<Map<Long, Long>>(emptyMap()) }
-    var pendingTypes by remember(personKey) { mutableStateOf<Map<Long, String>>(emptyMap()) }
-    var pendingDates by remember(personKey) { mutableStateOf<Map<Long, Long>>(emptyMap()) }
-    var pendingOldTimereal by remember(personKey) { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    var landedAmounts by remember(personKey) { mutableStateOf(transactions.associate { it.identityKey() to it.amount }) }
+    var landedTypes by remember(personKey) { mutableStateOf(transactions.associate { it.identityKey() to it.type }) }
+    var landedDates by remember(personKey) { mutableStateOf(transactions.associate { it.identityKey() to it.timefilled }) }
+    var pendingRoll by remember(personKey) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var pendingTypes by remember(personKey) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingDates by remember(personKey) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var pendingOldTimereal by remember(personKey) { mutableStateOf<Map<String, Long>>(emptyMap()) }
     LaunchedEffect(sheet.isVisible, entrySheet.isVisible, shareSheet.isVisible, infoSheet.isVisible, graphSheet.isVisible) {
         if (sheet.isVisible || entrySheet.isVisible || shareSheet.isVisible || infoSheet.isVisible || graphSheet.isVisible) {
             showLanded = false
         } else {
             delay(300)
             landedNet = netBalance
-            landedAmounts = transactions.associate { it.timereal to it.amount }
-            landedTypes = transactions.associate { it.timereal to it.type }
-            landedDates = transactions.associate { it.timereal to it.timefilled }
+            landedAmounts = transactions.associate { it.identityKey() to it.amount }
+            landedTypes = transactions.associate { it.identityKey() to it.type }
+            landedDates = transactions.associate { it.identityKey() to it.timefilled }
             showLanded = true
             // The landed snapshots above are now the source of truth, so reopening
             // a drawer keeps the entry's new position. (pendingRoll is kept: the
@@ -422,13 +423,13 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     // While not landed, ordering/grouping follow the displayed (pre-edit) values, so an
     // edited entry only changes position at the landing flip, with its animations.
     fun effectiveTimefilled(tx: Transaction): Long =
-        if (showLanded) tx.timefilled else landedDates[tx.timereal] ?: pendingDates[tx.timereal] ?: tx.timefilled
+        if (showLanded) tx.timefilled else landedDates[tx.identityKey()] ?: pendingDates[tx.identityKey()] ?: tx.timefilled
     fun effectiveTimereal(tx: Transaction): Long =
-        if (showLanded) tx.timereal else pendingOldTimereal[tx.timereal] ?: tx.timereal
+        if (showLanded) tx.timereal else pendingOldTimereal[tx.identityKey()] ?: tx.timereal
     fun effectiveType(tx: Transaction): String =
-        if (showLanded) tx.type else landedTypes[tx.timereal] ?: pendingTypes[tx.timereal] ?: tx.type
+        if (showLanded) tx.type else landedTypes[tx.identityKey()] ?: pendingTypes[tx.identityKey()] ?: tx.type
     fun effectiveAmount(tx: Transaction): Long =
-        if (showLanded) tx.amount else landedAmounts[tx.timereal] ?: pendingRoll[tx.timereal] ?: tx.amount
+        if (showLanded) tx.amount else landedAmounts[tx.identityKey()] ?: pendingRoll[tx.identityKey()] ?: tx.amount
     // Primary sort follows the selected mode; ties on timefilled fall back to timereal.
     val sortedTransactions = transactions.sortedWith(
         compareByDescending<Transaction> { if (sortByRealTime) effectiveTimereal(it) else effectiveTimefilled(it) }
@@ -545,7 +546,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
             transactions = transactions + updated
             TransactionStore.save(context, personKey, transactions)
             // Roll this new entry's amount up from zero once the page has fully landed.
-            pendingRoll = pendingRoll + (updated.timereal to 0L)
+            pendingRoll = pendingRoll + (updated.identityKey() to 0L)
             amount = ""
             note = ""
             sheetType = ""
@@ -585,7 +586,7 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
 
     // Deletes an entry and offers Undo via toast ("<amount> - Deleted").
     fun deleteTransactionWithUndo(tx: Transaction) {
-        transactions = transactions.filterNot { it.timereal == tx.timereal }
+        transactions = transactions.filterNot { it.identityKey() == tx.identityKey() }
         TransactionStore.save(context, personKey, transactions)
         person?.let { current ->
             if (current.syncEnabled) {
@@ -636,17 +637,17 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
         val previousAmount = editingTransaction?.amount ?: 0L
         saveSyncedEntry(updated, applyLocal = {
             transactions = if (editingTransaction != null) {
-                transactions.map { if (it.timereal == editingTransaction?.timereal) updated else it }
+                transactions.map { if (it.identityKey() == editingTransaction?.identityKey()) updated else it }
             } else {
                 transactions + updated
             }
             TransactionStore.save(context, personKey, transactions)
             // Roll this entry's amount from its previous value once the page has fully landed.
-            pendingRoll = pendingRoll + (updated.timereal to previousAmount)
+            pendingRoll = pendingRoll + (updated.identityKey() to previousAmount)
             // Same landing for type/date: their blur transforms trigger with the amount roll.
-            pendingTypes = pendingTypes + (updated.timereal to (editingTransaction?.type ?: updated.type))
-            pendingDates = pendingDates + (updated.timereal to (editingTransaction?.timefilled ?: updated.timefilled))
-            pendingOldTimereal = pendingOldTimereal + (updated.timereal to (editingTransaction?.timereal ?: updated.timereal))
+            pendingTypes = pendingTypes + (updated.identityKey() to (editingTransaction?.type ?: updated.type))
+            pendingDates = pendingDates + (updated.identityKey() to (editingTransaction?.timefilled ?: updated.timefilled))
+            pendingOldTimereal = pendingOldTimereal + (updated.identityKey() to (editingTransaction?.timereal ?: updated.timereal))
             // Stay in the drawer after saving: show the just-saved entry read-only again.
             editingTransaction = updated
             entrySheetType = updated.type
@@ -1063,23 +1064,23 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                 entryGroups.forEachIndexed { displayIndex, group ->
                     val chronologicalIndex = if (sortByRealTime) 0 else entryGroups.size - 1 - displayIndex
                     mochiListSection(key = "transactions-$chronologicalIndex") {
-                    rows(group, key = { it.timereal }) { tx ->
+                    rows(group, key = { it.identityKey() }) { tx ->
                             val displayType = if (showLanded) {
                                 tx.type
                             } else {
-                                landedTypes[tx.timereal] ?: pendingTypes[tx.timereal] ?: tx.type
+                                landedTypes[tx.identityKey()] ?: pendingTypes[tx.identityKey()] ?: tx.type
                             }
                             val displayTimefilled = if (showLanded) {
                                 tx.timefilled
                             } else {
-                                landedDates[tx.timereal] ?: pendingDates[tx.timereal] ?: tx.timefilled
+                                landedDates[tx.identityKey()] ?: pendingDates[tx.identityKey()] ?: tx.timefilled
                             }
                             val accent = if (displayType == "Send") sendColor else receiveColor
-                            val fromAmount = pendingRoll[tx.timereal]
+                            val fromAmount = pendingRoll[tx.identityKey()]
                             val displayAmount = if (showLanded) {
                                 tx.amount
                             } else {
-                                landedAmounts[tx.timereal] ?: fromAmount ?: tx.amount
+                                landedAmounts[tx.identityKey()] ?: fromAmount ?: tx.amount
                             }
                             val rollDirection = fromAmount?.let { tx.amount.compareTo(it) } ?: 0
                             TransactionEntryRow(

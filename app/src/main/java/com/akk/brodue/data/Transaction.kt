@@ -31,3 +31,7 @@ data class Transaction(
     val updatedByName: String = "",
     val updatedByPhotoUrl: String = "",
 )
+
+/** Stable entry identity for lazy-list keys and edit/delete matching: the
+ * entry id, falling back to the save timestamp for legacy entries without one. */
+fun Transaction.identityKey(): String = id.ifBlank { "t$timereal" }
