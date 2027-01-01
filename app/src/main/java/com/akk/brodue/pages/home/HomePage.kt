@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akk.brodue.common.PersonInfoDrawer
+import com.akk.brodue.common.avatarInitials
 import com.akk.brodue.common.SyncDrawer
 import com.akk.brodue.common.pushOnce
 import com.akk.brodue.common.showArchiveUndoToast
@@ -150,10 +151,7 @@ private const val EditListRoute = "edit-list"
 @Composable
 private fun PersonSelectRow(person: Person, selected: Boolean, onToggle: () -> Unit) {
     // Two-letter initials, but only when the name has two words (max two).
-    val initials = person.effectiveDisplayName.trim().split(Regex("\\s+"))
-        .filter { it.isNotEmpty() }
-        .take(2)
-        .joinToString("") { it.first().uppercase() }
+    val initials = avatarInitials(person.effectiveDisplayName)
     MochiListRow(
         title = person.name,
         onClick = onToggle,
@@ -1150,10 +1148,7 @@ private fun HomePersonRow(
                             label = "homeBalanceColor",
                         )
                         // Two-letter initials, but only when the name has two words (max two).
-                        val initials = person.effectiveDisplayName.trim().split(Regex("\\s+"))
-                            .filter { it.isNotEmpty() }
-                            .take(2)
-                            .joinToString("") { it.first().uppercase() }
+                        val initials = avatarInitials(person.effectiveDisplayName)
                         // Long-press menu: Call / Share / Download / Info / Archive.
                         MochiContextMenu(
                             items = persistentListOf(

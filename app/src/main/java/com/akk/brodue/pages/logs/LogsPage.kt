@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.akk.brodue.auth.rememberAccount
 import com.akk.brodue.common.AutoUnfocusOnPageChange
+import com.akk.brodue.common.avatarInitials
 import com.akk.brodue.common.loadCachedBitmap
 import com.akk.brodue.common.pushOnce
 import com.akk.brodue.common.SearchAutoFocusScript
@@ -505,14 +506,9 @@ fun LogsPage(
                         // Signed in: profile avatar in place of the gear. It still
                         // opens Settings (account and sign out live there) and
                         // keeps the same nav id so the shared-bar morph is unchanged.
-                        val initials = account.name?.trim()?.takeIf { it.isNotBlank() }
-                            ?.split(Regex("\\s+"))
-                            ?.filter { it.isNotEmpty() }
-                            ?.take(2)
-                            ?.joinToString("") { it.first().uppercase() }
-                            ?.takeIf { it.isNotEmpty() }
-                            ?: account.email?.trim()?.firstOrNull()?.let { "${it.uppercase()}" }
-                            ?: "?"
+                        val initials = avatarInitials(account.name)
+                            .ifBlank { avatarInitials(account.email) }
+                            .ifBlank { "?" }
                         if (accountPhoto != null) {
                             MochiAvatar(size = 28.dp) {
                                 Image(
@@ -1342,7 +1338,7 @@ fun LogsPage(
             }
         }
         else -> {
-        val archivedPeople = people.filter { it.archived }
+        val archivedPeople = people.filter { it.archived }.sortedBy { it.name.lowercase() }
         // Opaque card color (groupedContainer's core token, no glass alpha),
         // shared by the list card and the lifted row background: a translucent
         // groupedContainer double-composites in place (row over card over glass)
@@ -1394,10 +1390,7 @@ fun LogsPage(
                             else -> MochiTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         }
                         // Two-letter initials, but only when the name has two words (max two).
-                        val initials = person.name.trim().split(Regex("\\s+"))
-                            .filter { it.isNotEmpty() }
-                            .take(2)
-                            .joinToString("") { it.first().uppercase() }
+                        val initials = avatarInitials(person.name)
                         // Long-press menu, same lifted-card behaviour as Home rows:
                         // Restore / Share / Download / Delete.
                         MochiContextMenu(

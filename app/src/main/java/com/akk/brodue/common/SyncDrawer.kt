@@ -105,10 +105,7 @@ private fun memberRoleName(member: SyncManager.MemberProfile): String = when {
 }
 
 private fun memberInitials(member: SyncManager.MemberProfile): String =
-    (member.name ?: member.email ?: "M")
-        .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
-        .joinToString("") { it.first().uppercase() }
-        .ifBlank { "M" }
+    avatarInitials(member.name ?: member.email).ifBlank { "M" }
 
 /**
  * Six display-only code cells mirroring MochiCodeField's cell design.

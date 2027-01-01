@@ -343,13 +343,8 @@ fun JoinPage(
                 } else {
                 Column {
                 preview?.let { found ->
-                    val ownerInitials = (found.ownerName ?: "O")
-                        .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
-                        .joinToString("") { it.first().uppercase() }.ifBlank { "O" }
-                    val groupInitials = found.groupName
-                        .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
-                        .joinToString("") { it.first().uppercase() }
-                        .ifBlank { found.groupName.trim().firstOrNull()?.uppercase()?.toString() ?: "G" }
+                    val ownerInitials = avatarInitials(found.ownerName).ifBlank { "O" }
+                    val groupInitials = avatarInitials(found.groupName).ifBlank { "G" }
                     Spacer(Modifier.height(16.dp))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Box {

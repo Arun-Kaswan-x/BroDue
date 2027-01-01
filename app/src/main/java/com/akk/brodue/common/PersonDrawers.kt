@@ -1621,10 +1621,7 @@ internal fun PersonInfoContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Same initials rule as the Home avatar: max two letters, only from multi-word names.
-                val initials = (person.effectiveDisplayName).trim().split(Regex("\\s+"))
-                    .filter { it.isNotEmpty() }
-                    .take(2)
-                    .joinToString("") { it.first().uppercase() }
+                val initials = avatarInitials(person.effectiveDisplayName)
                 Box {
                     MochiAvatar(initials = initials, size = 120.dp)
                     if (person.showsOwnerPhoto) {

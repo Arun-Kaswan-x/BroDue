@@ -337,10 +337,7 @@ fun TransactionSheetPage(
     ) {
         // Whose entry this is (Logs drawer): centered avatar + name under the header.
         entryPersonName?.let { personName ->
-            val initials = personName.trim().split(Regex("\\s+"))
-                .filter { it.isNotEmpty() }
-                .take(2)
-                .joinToString("") { it.first().uppercase() }
+            val initials = avatarInitials(personName)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
