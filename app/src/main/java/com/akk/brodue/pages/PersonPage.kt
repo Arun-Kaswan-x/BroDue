@@ -41,7 +41,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -353,6 +353,21 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     val netBalance = transactions.sumOf { tx ->
         if (tx.type == "Receive") tx.amount else -tx.amount
     }
+    // Whole-page blur portal below is keyed by this counter, bumped only
+    // when the displayed person's sync state actually flips (enable,
+    // disable, freeze). Switching to another person never bumps it, so
+    // page/person changes swap instantly with no blur.
+    var syncAnimKey by remember { mutableIntStateOf(0) }
+    var prevSyncState by remember { mutableStateOf<Pair<String, Pair<Boolean, Boolean>>?>(null) }
+    LaunchedEffect(person?.key, person?.syncEnabled, person?.frozen) {
+        val currentKey = person?.key ?: ""
+        val flags = (person?.syncEnabled == true) to (person?.frozen == true)
+        val prev = prevSyncState
+        if (prev != null && prev.first == currentKey && prev.second != flags) {
+            syncAnimKey++
+        }
+        prevSyncState = currentKey to flags
+    }
     // Synced persons: pull only newer entries on open (0 rows when unchanged).
     LaunchedEffect(person?.id) {
         val current = person ?: return@LaunchedEffect
@@ -656,25 +671,24 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
     )
     val receiveInteraction = remember { MutableInteractionSource() }
     val sendInteraction = remember { MutableInteractionSource() }
-    // Entire page blur-transitions when the displayed person changes (e.g.
-    // temp person -> editable copy via Make Editable instead of an instant
-    // swap). Keyed by person identity; each side keeps its own list state.
-    // The person is snapshotted per slot (remember by portal key) so the
-    // exiting side keeps rendering the old person until it has blurred
-    // away, instead of flashing the new person first.
+    // Entire page blur-transitions only when sync is enabled or disabled
+    // for the displayed person (syncAnimKey above); switching persons
+    // swaps instantly. The person is snapshotted per slot (remember by
+    // portal key + person key) so the exiting side keeps rendering the
+    // old sync state until it has blurred away.
     MochiBlurPortal(
-        targetState = personKey,
+        targetState = syncAnimKey,
         modifier = Modifier.fillMaxSize(),
         // Prominent blur: peak radius well past the 14.dp default, on a
         // slower settle so the blur is clearly felt.
         maxBlur = 30.dp,
         spec = MochiSprings.smooth(620, visibilityThreshold = 0.001f),
     ) { portalKey ->
-        val person = remember(portalKey) { person }
+        val person = remember(portalKey, person?.key) { person }
         // The scaffold's own top-bar backdrop, captured in its actions below so
         // the footer glass buttons reuse the same recording (no second capture).
         var scaffoldBackdrop by remember { mutableStateOf<ui.feice.mochi.effect.glass.MochiBackdrop?>(null) }
-        val personListState = rememberLazyListState()
+        val personListState = rememberSaveable(person?.key, saver = LazyListState.Saver) { LazyListState() }
     Box(modifier = Modifier.fillMaxSize().background(MochiDefaults.groupedBackground())) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -1186,9 +1200,9 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                         person = frozenPerson,
                         backdrop = scaffoldBackdrop,
                         onMadeEditable = { copy ->
-                            // Swap the open page to the new editable copy (the
-                            // portal blur-transitions the whole page), and only
-                            // toast once that transition has settled.
+                            // Swap the open page to the new editable copy
+                            // instantly (no portal blur on person changes),
+                            // then toast.
                             onPersonUpdated(copy)
                             syncScope.launch {
                                 delay(700)
