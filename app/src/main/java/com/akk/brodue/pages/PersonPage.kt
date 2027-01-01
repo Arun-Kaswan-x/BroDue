@@ -145,6 +145,7 @@ import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
 import com.akk.brodue.model.canAddEntries
 import com.akk.brodue.model.effectiveDisplayName
+import com.akk.brodue.model.showsOwnerPhoto
 import com.akk.brodue.model.canEditEntry
 import com.akk.brodue.model.isSyncOwner
 import com.akk.brodue.model.key
@@ -1991,6 +1992,8 @@ fun PersonPage(person: Person?, modifier: Modifier = Modifier, onPersonUpdated: 
                             }
                         }
                     } ?: "" else "",
+                    debugNotificationTitle = person?.effectiveDisplayName,
+                    debugNotificationPhotoUrl = if (person?.showsOwnerPhoto == true) person.ownerPhotoUrl else "",
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
                     saving = entrySaving,

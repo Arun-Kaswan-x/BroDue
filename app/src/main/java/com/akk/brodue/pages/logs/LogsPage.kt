@@ -83,6 +83,7 @@ import com.akk.brodue.data.sync.SyncManager
 import com.akk.brodue.data.sync.SyncStatus
 import com.akk.brodue.model.Category
 import com.akk.brodue.model.Person
+import com.akk.brodue.model.showsOwnerPhoto
 import com.akk.brodue.model.canEditEntry
 import com.akk.brodue.model.effectiveDisplayName
 import com.akk.brodue.model.key
@@ -1029,6 +1030,7 @@ fun LogsPage(
                     } ?: "" else "",
                     headerTitle = editingPerson?.effectiveDisplayName,
                     entryPersonName = editingPerson?.effectiveDisplayName,
+                    debugNotificationPhotoUrl = editingPerson?.takeIf { it.showsOwnerPhoto }?.ownerPhotoUrl ?: "",
                     showTypeSegment = true,
                     onTypeChange = { entrySheetType = it },
                     saving = entrySaving,

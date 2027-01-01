@@ -144,6 +144,8 @@ fun TransactionSheetPage(
     authorPhotoUrl: String = "",
     headerTitle: String? = null,
     entryPersonName: String? = null,
+    debugNotificationTitle: String? = null,
+    debugNotificationPhotoUrl: String = "",
     showTypeSegment: Boolean = false,
     onTypeChange: (String) -> Unit = {},
     // True while a synced entry is being saved to the database: the header
@@ -354,6 +356,18 @@ fun TransactionSheetPage(
                     maxLines = 1,
                 )
             }
+        }
+        // Debug only (see DebugEntryNotification.kt): preview the entry
+        // notification for the entry being viewed or edited.
+        if (readOnly || onEdit != null) {
+            Spacer(Modifier.height(12.dp))
+            DebugEntryNotificationButton(
+                title = entryPersonName ?: debugNotificationTitle ?: headerTitle ?: sheetType.ifBlank { "Transaction" },
+                isReceive = sheetType == "Receive",
+                amountText = currencySymbol + amount.trim(),
+                note = note,
+                photoUrl = debugNotificationPhotoUrl,
+            )
         }
         ReadOnlyWrap(readOnly) {
             AmountField(
