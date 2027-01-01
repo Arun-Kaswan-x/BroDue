@@ -9,6 +9,15 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.akk.brodue.common.BroDueSheet
 import com.akk.brodue.common.JoinPage
 import com.akk.brodue.common.pushOnce
+import com.akk.brodue.common.formatMobile
+import com.akk.brodue.icons.perm_contact_calendar
+import android.content.Intent
+import android.provider.ContactsContract
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -173,6 +182,40 @@ fun BroDueTabs(
     val sheet = rememberMochiSheetState()
     val addPersonNav = rememberMochiNavigator(AddPersonRoute)
     val mobileFocus = remember { FocusRequester() }
+
+    // Contacts button: system contact picker (no contacts permission needed),
+    // fills the Add Person name/mobile fields from the picked contact.
+    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val pickedName = cursor.getString(0)?.trim().orEmpty()
+                    val pickedNumber = cursor.getString(1)?.trim().orEmpty()
+                    if (pickedName.isNotBlank()) name = sanitizeName(pickedName)
+                    if (pickedNumber.isNotBlank()) mobile = formatMobile(pickedNumber)
+                }
+            }
+        } catch (_: Exception) {
+            // Picker read failed; leave the fields untouched.
+        }
+    }
+    fun launchContactPicker() {
+        try {
+            contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+        } catch (_: Exception) {
+            Toast.makeText(context, "No contacts app found", Toast.LENGTH_SHORT).show()
+        }
+    }
 
 
     val items = remember {
@@ -425,27 +468,51 @@ fun BroDueTabs(
                 )
             }
         }
-        // Join an existing group with a code (bottom action; Save in the
-        // header above still works exactly as before).
-        MochiButton(
-            onClick = { addPersonNav.pushOnce(JoinRoute) },
+        // Bottom actions: Contacts fills the fields above from the contact
+        // book; Join opens the join-a-group page. Save in the header above
+        // still works exactly as before.
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Image(
-                imageVector = IonIcons.LinkOutline,
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(LocalContentColor.current),
-                modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = "Join",
-                style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
-                minFontScale = 0.99f,
-            )
+            MochiButton(
+                onClick = { launchContactPicker() },
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal),
+                modifier = Modifier.weight(1f),
+            ) {
+                Image(
+                    imageVector = perm_contact_calendar,
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(LocalContentColor.current),
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = "Contacts",
+                    style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
+                    minFontScale = 0.99f,
+                )
+            }
+            MochiButton(
+                onClick = { addPersonNav.pushOnce(JoinRoute) },
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal),
+                modifier = Modifier.weight(1f),
+            ) {
+                Image(
+                    imageVector = IonIcons.LinkOutline,
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(LocalContentColor.current),
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = "Join",
+                    style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.Bold),
+                    minFontScale = 0.99f,
+                )
+            }
         }
         }
             }

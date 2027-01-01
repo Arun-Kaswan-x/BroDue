@@ -108,7 +108,7 @@ fun MobileNumberField(
 }
 
 /** Keeps only digits and a leading `+`, then applies the spacing rules. */
-private fun formatMobile(input: String): String {
+internal fun formatMobile(input: String): String {
     val trimmed = input.trim()
     if (trimmed.isEmpty()) return ""
     val hasPlus = trimmed.startsWith("+")
